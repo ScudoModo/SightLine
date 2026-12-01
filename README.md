@@ -43,8 +43,21 @@ Ollama automatically when it is running.
 |---|---|
 | Runtime | Python 3.12, FastAPI, SQLite (WAL) |
 | UI | Jinja2 + Tailwind CDN + SSE (no Node build step) |
-| Model | Ollama `qwen2.5:3b` locally, pluggable |
-| Tests | pytest, 44 tests including a 20-payload injection corpus |
+| Model | Ollama `qwen2.5:3b` locally, or any OpenAI-compatible endpoint; deterministic fallback |
+| Tests | pytest, 49 tests including a 20-payload injection corpus and a fake-model server |
+
+## Model backends
+
+The analyst picks a backend at runtime:
+
+1. **Ollama** — if `127.0.0.1:11434` answers.
+2. **OpenAI-compatible** — if `OPENAI_API_KEY` is set (LM Studio, vLLM, Groq,
+   OpenAI: set `OPENAI_BASE_URL` and `OPENAI_MODEL`).
+3. **Deterministic** — rules-only triage, always available.
+
+Each incident records which backend answered, and `tests/test_llm_backend.py`
+drives the full model path against a local stand-in server, so the integration is
+verified even on a machine with no model installed.
 
 ## Security design
 

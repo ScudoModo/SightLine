@@ -22,6 +22,11 @@ OLLAMA_MODEL = os.environ.get("SOC_MODEL", "qwen2.5:3b")
 LLM_TIMEOUT = float(os.environ.get("SOC_LLM_TIMEOUT", "120"))
 LLM_TEMPERATURE = float(os.environ.get("SOC_TEMPERATURE", "0.2"))
 
+# Any OpenAI-compatible endpoint (LM Studio, vLLM, Groq, OpenAI, ...)
+OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+
 # Correlation
 CORRELATION_WINDOW_SECONDS = int(os.environ.get("SOC_CORRELATION_WINDOW", "900"))
 

@@ -3,9 +3,9 @@
 **Severity:** CRITICAL  
 **Entity:** `WIN-DESK`  
 **Confidence:** 0.60  
-**Detected:** 2026-12-01T18:09:03.207508+00:00  
+**Detected:** 2026-12-01T18:13:35.127482+00:00  
 **Analyst backend:** deterministic-rules  
-**Report generated:** 2026-12-01T18:09:03.238041+00:00
+**Report generated:** 2026-12-01T18:13:35.191014+00:00
 
 ## Executive summary
 
