@@ -29,7 +29,7 @@ Every stage appends a record to `evidence/trace.jsonl`, which the dashboard's
 
 ```powershell
 .\scripts\bootstrap.ps1      # venv + deps + seed
-.\scripts\test.ps1           # 44 tests
+.\scripts\test.ps1           # 49 tests
 .\scripts\eval.ps1           # precision / recall vs answer key
 .\scripts\demo.ps1           # seed, triage, serve http://127.0.0.1:8000
 ```
