@@ -1,0 +1,17 @@
+# Ground truth for the seeded attack. Used by scripts/eval.ps1.
+incidents:
+  - id: A1
+    entity: 10.0.0.66
+    severity: critical
+    rules: [R-001, R-002]
+    label: SSH brute force followed by a successful login
+  - id: A2
+    entity: 10.0.0.77
+    severity: medium
+    rules: [R-005]
+    label: Honeypot port sweep
+  - id: A3
+    entity: WIN-DESK
+    severity: critical
+    rules: [R-003, R-004, R-006]
+    label: Encoded PowerShell, LOLBin download and web shell drop

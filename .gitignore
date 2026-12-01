@@ -1,0 +1,10 @@
+# Runtime data is regenerated; evidence and reports are kept on purpose.
+.venv/
+__pycache__/
+*.pyc
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/probe.db
+.pytest_cache/
+.env

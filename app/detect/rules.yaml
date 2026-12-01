@@ -1,0 +1,56 @@
+rules:
+  - id: R-001
+    title: SSH brute force
+    severity: high
+    mitre: [T1110]
+    match: {source: auditd, kind: auth_fail}
+    condition: {count: {gte: 8}, within: 120}
+
+  - id: R-002
+    title: Successful login after brute force
+    severity: critical
+    mitre: [T1110, T1078]
+    match: {source: auditd, kind: auth_success}
+    condition: {sequence: {after: R-001, within: 300}}
+
+  - id: R-003
+    title: Encoded PowerShell execution
+    severity: high
+    mitre: [T1059.001]
+    match:
+      source: sysmon
+      kind: process_create
+      process: powershell.exe
+      cmdline: {regex: "-(e|enc|encodedcommand)\\s+[A-Za-z0-9+/=]{16,}"}
+    condition: {count: {gte: 1}, within: 60}
+
+  - id: R-004
+    title: LOLBin download
+    severity: high
+    mitre: [T1105]
+    match: {source: sysmon, kind: process_create}
+    condition:
+      count: {gte: 1}
+    # narrowed by the any_of below via the rule-level match extension
+    any_of:
+      - {process: certutil.exe, cmdline: {regex: "urlcache|verifyctl"}}
+      - {process: bitsadmin.exe}
+      - {process: certreq.exe}
+
+  - id: R-005
+    title: Port sweep
+    severity: medium
+    mitre: [T1046]
+    match: {source: cowrie, kind: network}
+    condition: {distinct: {field: dst_port, gte: 15}, within: 120}
+
+  - id: R-006
+    title: Web shell written under a web root
+    severity: critical
+    mitre: [T1505.003]
+    match:
+      source: sysmon
+      kind: file
+      path: {regex: "\\.(php|jsp|aspx?)$"}
+      parent: {in: [w3wp.exe, apache2, nginx, httpd]}
+    condition: {count: {gte: 1}, within: 60}

@@ -1,0 +1,23 @@
+:root { color-scheme: dark; }
+
+body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+code, .font-mono, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+.sev {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sev-critical { background: #4c0519; color: #fda4af; border: 1px solid #9f1239; }
+.sev-high { background: #451a03; color: #fcd34d; border: 1px solid #b45309; }
+.sev-medium { background: #082f49; color: #7dd3fc; border: 1px solid #0369a1; }
+.sev-low { background: #052e16; color: #86efac; border: 1px solid #15803d; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }

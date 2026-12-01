@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SOC-in-a-Box{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="bg-slate-950 text-slate-200 min-h-screen">
+  <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center gap-6">
+      <a href="/" class="font-semibold tracking-tight text-lg">SOC<span class="text-emerald-400">·</span>in-a-Box</a>
+      <nav class="flex gap-4 text-sm text-slate-400">
+        <a href="/" class="hover:text-emerald-400">Incidents</a>
+        <a href="/trace" class="hover:text-emerald-400">Agent trace</a>
+        <a href="/api/health" class="hover:text-emerald-400">Health</a>
+      </nav>
+      <div class="ml-auto flex items-center gap-4 text-xs text-slate-400">
+        <span>{{ counts.events }} events</span>
+        <span>{{ counts.incidents }} incidents</span>
+        <span class="px-2 py-1 rounded bg-slate-800">{{ counts.trace }} trace steps</span>
+      </div>
+    </div>
+  </header>
+  <main class="max-w-6xl mx-auto px-6 py-8">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="max-w-6xl mx-auto px-6 py-10 text-xs text-slate-600">
+    Detection rules are deterministic. Triage runs on the configured local model with
+    read-only tools; all log content is treated as untrusted input.
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
