@@ -1,66 +1,65 @@
 {% extends "base.html" %}
 {% block title %}{{ incident.id }} · SOC-in-a-Box{% endblock %}
 {% block content %}
-<a href="/" class="text-sm text-slate-400 hover:text-emerald-400">&larr; all incidents</a>
+<a href="/" class="sub">&larr; all incidents</a>
 
-<div class="mt-4 flex flex-wrap items-start justify-between gap-4">
+<div class="page-head" style="margin-top:14px">
   <div>
-    <h1 class="text-2xl font-semibold">{{ incident.title }}</h1>
-    <p class="text-sm text-slate-400 mt-1 font-mono">{{ incident.id }} · {{ incident.entity }}</p>
+    <h1>{{ incident.title }}</h1>
+    <p class="sub mono">{{ incident.id }} · {{ incident.entity }}</p>
   </div>
-  <div class="flex items-center gap-3">
+  <div style="display:flex;align-items:center;gap:14px">
     <span class="sev sev-{{ incident.severity }}">{{ incident.severity }}</span>
-    <span class="text-xs text-slate-400">confidence {{ '%.2f'|format(incident.confidence) }}</span>
+    <span class="sub">confidence {{ '%.2f'|format(incident.confidence) }}</span>
   </div>
 </div>
 
-<div class="mt-6 rounded-xl border border-slate-800 bg-slate-900/50 p-5">
-  <h2 class="text-sm uppercase tracking-wide text-slate-500 mb-2">Analyst narrative</h2>
-  <p class="leading-relaxed">{{ incident.narrative }}</p>
-  <p class="mt-3 text-xs text-slate-500">Model: <code>{{ incident.model }}</code></p>
+<div class="card mb">
+  <h2>Analyst narrative</h2>
+  <p style="margin:0">{{ incident.narrative }}</p>
+  <p class="sub mono" style="margin-bottom:0;margin-top:12px">Backend: {{ incident.model }}</p>
 </div>
 
-<div class="grid md:grid-cols-2 gap-6 mt-6">
-  <section class="rounded-xl border border-slate-800 p-5">
-    <h2 class="text-sm uppercase tracking-wide text-slate-500 mb-3">Timeline</h2>
-    <ol class="space-y-2 text-sm">
+<div class="grid grid-2">
+  <section class="card">
+    <h2>Timeline</h2>
+    <ol class="timeline">
       {% for t in incident.timeline %}
-      <li class="flex gap-3">
-        <span class="font-mono text-xs text-slate-500 pt-0.5">{{ t.ts[11:19] }}</span>
-        <span>{{ t.description }}{% if t.event_id %} <span class="text-slate-600">#{{ t.event_id }}</span>{% endif %}</span>
+      <li>
+        <span class="t">{{ t.ts[11:19] }}</span>
+        <span>{{ t.description }}{% if t.event_id %} <span class="eid">#{{ t.event_id }}</span>{% endif %}</span>
       </li>
       {% endfor %}
     </ol>
   </section>
 
-  <section class="space-y-6">
-    <div class="rounded-xl border border-slate-800 p-5">
-      <h2 class="text-sm uppercase tracking-wide text-slate-500 mb-3">MITRE ATT&amp;CK</h2>
-      <ul class="space-y-1 text-sm">
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <h2>MITRE ATT&amp;CK</h2>
+      {% if incident.mitre %}
+      <ul class="actions" style="list-style:none;padding:0">
         {% for m in incident.mitre %}
-        <li><code class="text-emerald-400">{{ m.id }}</code> <span class="text-slate-400">{{ m.tactic }}</span> — {{ m.technique }}</li>
-        {% else %}
-        <li class="text-slate-500">No technique mapped.</li>
+        <li><code>{{ m.id }}</code> <span class="sub">{{ m.tactic }}</span> — {{ m.technique }}</li>
         {% endfor %}
       </ul>
+      {% else %}
+      <p class="sub">No technique mapped.</p>
+      {% endif %}
     </div>
 
-    <div class="rounded-xl border border-slate-800 p-5">
-      <h2 class="text-sm uppercase tracking-wide text-slate-500 mb-3">Recommended actions</h2>
-      <ol class="list-decimal list-inside space-y-1 text-sm">
+    <div class="card">
+      <h2>Recommended actions</h2>
+      <ol class="actions">
         {% for step in incident.recommendations %}<li>{{ step }}</li>{% endfor %}
       </ol>
     </div>
 
-    <div class="rounded-xl border border-slate-800 p-5">
-      <h2 class="text-sm uppercase tracking-wide text-slate-500 mb-3">Correlated alerts</h2>
-      <div class="flex flex-wrap gap-2">
-        {% for r in incident.alerts %}
-        <span class="px-2 py-1 rounded bg-slate-800 font-mono text-xs">{{ r }}</span>
-        {% endfor %}
+    <div class="card">
+      <h2>Correlated alerts</h2>
+      <div class="chips">
+        {% for r in incident.alerts %}<span class="chip">{{ r }}</span>{% endfor %}
       </div>
-      <a class="inline-block mt-4 text-sm text-emerald-400 hover:underline"
-         href="/reports/incident-{{ incident.id }}.md">Download Markdown report &rarr;</a>
+      <p style="margin-bottom:0"><a href="/reports/incident-{{ incident.id }}.md">Download Markdown report &rarr;</a></p>
     </div>
   </section>
 </div>

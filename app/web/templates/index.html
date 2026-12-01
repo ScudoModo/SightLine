@@ -1,64 +1,62 @@
 {% extends "base.html" %}
 {% block title %}Incidents · SOC-in-a-Box{% endblock %}
 {% block content %}
-<div class="flex items-end justify-between mb-6">
+<div class="page-head">
   <div>
-    <h1 class="text-2xl font-semibold">Incidents</h1>
-    <p class="text-sm text-slate-400 mt-1">
-      Model: <code class="text-emerald-400">{{ llm.model }}</code>
-      · backend: <code class="text-emerald-400">{{ llm.backend }}</code>
-      {% if llm.models %}· loaded: {{ llm.models|join(', ') }}{% endif %}
+    <h1>Incidents</h1>
+    <p class="sub">
+      Model <code>{{ llm.model }}</code> · backend <code>{{ llm.backend }}</code>
+      {% if llm.models %}· loaded {{ llm.models|join(', ') }}{% endif %}
     </p>
   </div>
-  <button id="run" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-medium hover:bg-emerald-400 disabled:opacity-50">
-    Run pipeline
-  </button>
+  <button id="run" class="btn">Run pipeline</button>
 </div>
 
-<div id="status" class="hidden mb-4 text-sm text-slate-300 bg-slate-900 border border-slate-800 rounded-lg p-3"></div>
+<div id="status" class="status hidden"></div>
 
 {% if not incidents %}
-  <div class="border border-dashed border-slate-700 rounded-xl p-10 text-center text-slate-400">
-    No incidents yet. Seed the fixture and run the pipeline.
+  <div class="empty">
+    <p>No incidents yet.</p>
+    <p class="sub">Seed the fixture, then run the pipeline.</p>
   </div>
 {% else %}
-  <div class="grid grid-cols-3 gap-4 mb-6">
-    <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-      <div class="text-xs uppercase tracking-wide text-slate-500">Critical</div>
-      <div class="text-3xl font-semibold text-rose-400">{{ counts.critical }}</div>
+  <div class="grid grid-3 mb">
+    <div class="card stat-critical">
+      <div class="stat-label">Critical</div>
+      <div class="stat-value">{{ counts.critical }}</div>
     </div>
-    <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-      <div class="text-xs uppercase tracking-wide text-slate-500">High</div>
-      <div class="text-3xl font-semibold text-amber-400">{{ counts.high }}</div>
+    <div class="card stat-high">
+      <div class="stat-label">High</div>
+      <div class="stat-value">{{ counts.high }}</div>
     </div>
-    <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-      <div class="text-xs uppercase tracking-wide text-slate-500">Alerts</div>
-      <div class="text-3xl font-semibold text-sky-400">{{ counts.alerts }}</div>
+    <div class="card stat-info">
+      <div class="stat-label">Alerts</div>
+      <div class="stat-value">{{ counts.alerts }}</div>
     </div>
   </div>
 
-  <div class="overflow-hidden rounded-xl border border-slate-800">
-    <table class="w-full text-sm">
-      <thead class="bg-slate-900 text-slate-400 text-left">
+  <div class="table-wrap">
+    <table>
+      <thead>
         <tr>
-          <th class="px-4 py-3">Incident</th>
-          <th class="px-4 py-3">Entity</th>
-          <th class="px-4 py-3">Severity</th>
-          <th class="px-4 py-3">Rules</th>
-          <th class="px-4 py-3">Confidence</th>
+          <th>Incident</th>
+          <th>Entity</th>
+          <th>Severity</th>
+          <th>Rules</th>
+          <th>Conf.</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-800">
+      <tbody>
         {% for i in incidents %}
-        <tr class="hover:bg-slate-900/60">
-          <td class="px-4 py-3">
-            <a class="text-emerald-400 hover:underline" href="/incident/{{ i.id }}">{{ i.id }}</a>
-            <div class="text-slate-400">{{ i.title }}</div>
+        <tr>
+          <td>
+            <a class="mono" href="/incident/{{ i.id }}">{{ i.id }}</a>
+            <div class="row-sub">{{ i.title }}</div>
           </td>
-          <td class="px-4 py-3 font-mono text-xs">{{ i.entity }}</td>
-          <td class="px-4 py-3"><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span></td>
-          <td class="px-4 py-3 font-mono text-xs text-slate-400">{{ i.alerts|join(', ') }}</td>
-          <td class="px-4 py-3">{{ '%.2f'|format(i.confidence) }}</td>
+          <td class="mono">{{ i.entity }}</td>
+          <td><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span></td>
+          <td class="mono row-sub">{{ i.alerts|join(', ') }}</td>
+          <td>{{ '%.2f'|format(i.confidence) }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -66,6 +64,7 @@
   </div>
 {% endif %}
 {% endblock %}
+
 {% block scripts %}
 <script>
 const btn = document.getElementById('run');

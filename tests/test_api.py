@@ -39,5 +39,5 @@ def test_trace_records_are_emitted():
     rows = client.get("/api/trace").json()
     assert len(rows) >= 5
     actors = {r["actor"] for r in rows}
-    assert "app" in actors
+    assert {"detector", "correlator", "analyst", "reporter"} <= actors
     assert all(r["result"] in {"ok", "fail", "skip"} for r in rows)

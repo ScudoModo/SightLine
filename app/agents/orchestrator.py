@@ -27,7 +27,7 @@ from .tools import ToolBox
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 
 
-def run_pipeline(*, llm: LLM | None = None, actor: str = "app") -> dict[str, Any]:
+def run_pipeline(*, llm: LLM | None = None) -> dict[str, Any]:
     init_db()
     llm = llm or LLM()
 
@@ -36,15 +36,15 @@ def run_pipeline(*, llm: LLM | None = None, actor: str = "app") -> dict[str, Any
         raise RuntimeError("no events in the database - seed the fixture first")
 
     rules = load_rules(RULES_PATH)
-    trace_log(actor, "runtime", "-", "load rules", "file", str(RULES_PATH), payload=json.dumps(len(rules)))
+    trace_log("detector", "runtime", "-", "load rules", "file", str(RULES_PATH), payload=json.dumps(len(rules)))
 
     alerts = detect(events, rules)
-    trace_log(actor, "runtime", "-", f"detect {len(alerts)} alerts", "engine", "rules.yaml",
+    trace_log("detector", "runtime", "-", f"detect {len(alerts)} alerts", "engine", "rules.yaml",
               artifacts=[a.rule_id for a in alerts], payload=json.dumps([a.model_dump(mode="json") for a in alerts]))
 
     groups = correlate(alerts)
     _persist_alerts(alerts)
-    trace_log(actor, "runtime", "-", f"correlate {len(groups)} incidents", "correlator", "alerts",
+    trace_log("correlator", "runtime", "-", f"correlate {len(groups)} incidents", "correlator", "alerts",
               artifacts=[g["id"] for g in groups])
 
     summary: dict[str, Any] = {
@@ -60,17 +60,20 @@ def run_pipeline(*, llm: LLM | None = None, actor: str = "app") -> dict[str, Any
 
     for group in groups:
         context = enrich(group, ToolBox)
+        trace_log("enricher", "runtime", group["id"],
+                  f"attach {context['event_count']} events, asset {context['asset'].get('role')}",
+                  "enricher", group["entity"])
 
         raw_text = " ".join(
             filter(None, [e.get("cmdline") for e in context["events"]] + [e.get("path") for e in context["events"]])
         )
         injection_hits = guard.find_injections(raw_text)
         if injection_hits:
-            trace_log(actor, "runtime", group["id"], "blocked prompt injection in log data",
+            trace_log("guard", "runtime", group["id"], "blocked prompt injection in log data",
                       "guard", "untrusted-input", artifacts=injection_hits)
 
         verdict, model_label = analyze(context, llm)
-        trace_log(actor, "runtime", group["id"], f"triage verdict={verdict.verdict} severity={verdict.severity}",
+        trace_log("analyst", "runtime", group["id"], f"triage verdict={verdict.verdict} severity={verdict.severity}",
                   "agent", model_label, artifacts=[h.id for h in verdict.mitre])
 
         severity = max(
@@ -80,7 +83,7 @@ def run_pipeline(*, llm: LLM | None = None, actor: str = "app") -> dict[str, Any
         _persist(incident)
 
         path = reporter.write_report(incident, backend=model_label, injection_hits=injection_hits)
-        trace_log(actor, "runtime", group["id"], "write incident report", "file", str(path),
+        trace_log("reporter", "runtime", group["id"], "write incident report", "file", str(path),
                   payload=incident.model_dump_json())
 
         summary["incidents"].append(

@@ -3,9 +3,9 @@
 **Severity:** MEDIUM  
 **Entity:** `10.0.0.77`  
 **Confidence:** 0.60  
-**Detected:** 2026-12-01T18:04:32.171286+00:00  
+**Detected:** 2026-12-01T18:09:03.083503+00:00  
 **Analyst backend:** deterministic-rules  
-**Report generated:** 2026-12-01T18:04:32.265422+00:00
+**Report generated:** 2026-12-01T18:09:03.112579+00:00
 
 ## Executive summary
 

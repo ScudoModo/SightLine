@@ -1,49 +1,61 @@
 {% extends "base.html" %}
 {% block title %}Agent trace · SOC-in-a-Box{% endblock %}
 {% block content %}
-<div class="flex items-end justify-between mb-4">
+<div class="page-head">
   <div>
-    <h1 class="text-2xl font-semibold">Agent trace</h1>
-    <p class="text-sm text-slate-400 mt-1">Every pipeline step, newest last. Streaming live.</p>
+    <h1>Agent trace</h1>
+    <p class="sub">Every pipeline step, oldest first. Streaming live.</p>
   </div>
-  <span id="live" class="text-xs text-emerald-400">● connecting</span>
+  <span id="live" class="live off">● connecting</span>
 </div>
 
-<div id="log" class="rounded-xl border border-slate-800 bg-slate-950/80 divide-y divide-slate-800 font-mono text-xs max-h-[70vh] overflow-auto">
+<div id="log" class="tracebox">
   {% for r in rows %}
-  <div class="px-4 py-2 flex gap-3">
-    <span class="text-slate-600">#{{ r.n }}</span>
-    <span class="text-sky-400 w-40 truncate">{{ r.actor }}</span>
-    <span class="text-slate-500 w-24">{{ r.task }}</span>
-    <span class="text-slate-300 flex-1">{{ r.action }}</span>
-    <span class="{{ 'text-emerald-400' if r.result == 'ok' else 'text-rose-400' }}">{{ r.result }}</span>
+  <div class="trace-row">
+    <span class="trace-n">#{{ r.n }}</span>
+    <span class="trace-actor">{{ r.actor }}</span>
+    <span class="trace-task">{{ r.task }}</span>
+    <span class="trace-action">{{ r.action }}</span>
+    <span class="{{ 'trace-ok' if r.result == 'ok' else 'trace-fail' }}">{{ r.result }}</span>
   </div>
   {% endfor %}
 </div>
-<p class="mt-3 text-xs text-slate-600">Source: evidence/trace.jsonl + the trace table.</p>
+<p class="sub">Source: <code>evidence/trace.jsonl</code> and the <code>trace</code> table.</p>
 {% endblock %}
+
 {% block scripts %}
 <script>
 const box = document.getElementById('log');
 const live = document.getElementById('live');
 let last = null;
+
+function row(r) {
+  const el = document.createElement('div');
+  el.className = 'trace-row';
+  const ok = r.result === 'ok' ? 'trace-ok' : 'trace-fail';
+  el.innerHTML =
+    `<span class="trace-n">#${r.n}</span>` +
+    `<span class="trace-actor">${r.actor}</span>` +
+    `<span class="trace-task">${r.task}</span>` +
+    `<span class="trace-action">${r.action}</span>` +
+    `<span class="${ok}">${r.result}</span>`;
+  return el;
+}
+
 function add(r) {
   if (last !== null && r.n <= last) return;
   last = r.n;
-  const row = document.createElement('div');
-  row.className = 'px-4 py-2 flex gap-3';
-  row.innerHTML = `<span class="text-slate-600">#${r.n}</span>
-    <span class="text-sky-400 w-40 truncate">${r.actor}</span>
-    <span class="text-slate-500 w-24">${r.task}</span>
-    <span class="text-slate-300 flex-1">${r.action}</span>
-    <span class="${r.result === 'ok' ? 'text-emerald-400' : 'text-rose-400'}">${r.result}</span>`;
-  box.appendChild(row);
+  box.appendChild(row(r));
   box.scrollTop = box.scrollHeight;
 }
-fetch('/api/trace?limit=1').then(r => r.json()).then(rows => { if (rows.length) last = rows[rows.length - 1].n; });
+
+fetch('/api/trace?limit=1').then(r => r.json()).then(rows => {
+  if (rows.length) last = rows[rows.length - 1].n;
+}).catch(() => {});
+
 const es = new EventSource('/api/trace/stream');
-es.onopen = () => { live.textContent = '● live'; };
-es.onerror = () => { live.textContent = '● reconnecting'; };
+es.onopen = () => { live.textContent = '● live'; live.classList.remove('off'); };
+es.onerror = () => { live.textContent = '● reconnecting'; live.classList.add('off'); };
 es.onmessage = (e) => { try { add(JSON.parse(e.data)); } catch (_) {} };
 </script>
 {% endblock %}
