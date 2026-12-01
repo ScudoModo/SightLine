@@ -7,10 +7,10 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("SOC_DATA", BASE_DIR / "data"))
 FIXTURE_DIR = DATA_DIR / "fixtures"
-REPORTS_DIR = BASE_DIR / "reports"
-EVIDENCE_DIR = BASE_DIR / "evidence"
+REPORTS_DIR = Path(os.environ.get("SOC_REPORTS", BASE_DIR / "reports"))
+EVIDENCE_DIR = Path(os.environ.get("SOC_EVIDENCE", BASE_DIR / "evidence"))
 RULES_PATH = BASE_DIR / "app" / "detect" / "rules.yaml"
 ANSWER_KEY_PATH = BASE_DIR / "app" / "detect" / "answer_key.yaml"
 DB_PATH = Path(os.environ.get("SOC_DB", DATA_DIR / "soc.db"))

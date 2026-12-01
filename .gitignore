@@ -7,4 +7,8 @@ data/*.db-wal
 data/*.db-shm
 data/probe.db
 .pytest_cache/
+tests/_runtime/
+tests/test_soc.db*
+reports/*.md
+evidence/trace.jsonl
 .env
