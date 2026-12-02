@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Health · SOC-in-a-Box{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">Self-check</div>
+    <h1>System <span class="grad">health</span></h1>
+    <p class="sub">The same checks as <code>python -m app.cli doctor</code>, run inside the app.</p>
+  </div>
+  <div class="hero-actions">
+    <span class="sev {{ 'sev-low' if health.ok else 'sev-critical' }}">{{ 'healthy' if health.ok else 'attention' }}</span>
+  </div>
+</section>
+
+<div class="kpis">
+  <div class="kpi">
+    <div class="kpi-label">Python</div>
+    <div class="kpi-value" style="font-size:22px">{{ health.python }}</div>
+    <div class="kpi-foot">{{ health.platform }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Model backend</div>
+    <div class="kpi-value" style="font-size:22px">{{ llm.backend }}</div>
+    <div class="kpi-foot"><code>{{ llm.model }}</code></div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Events / alerts</div>
+    <div class="kpi-value" style="font-size:22px">{{ counts.events }} / {{ counts.alerts }}</div>
+    <div class="kpi-foot">{{ counts.incidents }} incidents</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Evidence log</div>
+    <div class="kpi-value" style="font-size:22px">{{ (health.trace_size / 1024) | round(1) }} KB</div>
+    <div class="kpi-foot">{{ counts.trace }} steps</div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h2>Checks</h2><span class="sub">critical checks decide the verdict</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Result</th><th>Detail</th></tr></thead>
+      <tbody>
+        {% for c in health.checks %}
+        <tr>
+          <td>{{ c.name }}</td>
+          <td><span class="sev {{ 'sev-low' if c.ok else 'sev-critical' }}">{{ 'ok' if c.ok else 'fail' }}</span></td>
+          <td class="t-mono t-dim">{{ c.detail }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="sub" style="margin:14px 0 0">
+    Model backend detail:
+    {% if llm.backend == 'ollama' %}Ollama answered at <code>{{ llm.ollama_url }}</code>{% if llm.models %} with {{ llm.models|join(', ') }}{% endif %}.
+    {% elif llm.backend == 'openai' %}Using an OpenAI-compatible endpoint.
+    {% else %}No model is running, so triage uses deterministic rules. Detection and correlation are unchanged; start Ollama or set <code>OPENAI_API_KEY</code> to switch.{% endif %}
+  </p>
+</div>
+{% endblock %}

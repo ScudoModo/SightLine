@@ -27,17 +27,19 @@ def load_records(records: list[dict], *, reset: bool = False) -> int:
         if reset:
             conn.execute("DELETE FROM events")
             conn.execute("DELETE FROM sqlite_sequence WHERE name='events'")
-        for e in events:
-            conn.execute(
-                """INSERT INTO events (ts, host, source, kind, user, process, parent,
-                                       src_ip, dst_ip, dst_port, path, cmdline, raw)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        conn.executemany(
+            """INSERT INTO events (ts, host, source, kind, user, process, parent,
+                                   src_ip, dst_ip, dst_port, path, cmdline, raw)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            [
                 (
                     e.ts.isoformat(), e.host, e.source, e.kind, e.user, e.process,
                     e.parent, e.src_ip, e.dst_ip, e.dst_port, e.path, e.cmdline,
                     json.dumps(e.raw),
-                ),
-            )
+                )
+                for e in events
+            ],
+        )
     return len(events)
 
 

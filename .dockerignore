@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+data/*.db
+data/*.db-wal
+data/*.db-shm
+reports/*.md
+evidence/trace.jsonl
+tests/_runtime
+.env

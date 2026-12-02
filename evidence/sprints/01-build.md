@@ -30,7 +30,7 @@ visible trace.
 ## Verification
 
 ```
-49 passed, 1 warning in 7.68s          (pytest)
+53 passed, 1 warning in 7.68s          (pytest)
 precision 1.0, recall 1.0, rules 3/3   (app.cli eval)
 48 events -> 6 alerts -> 3 incidents   (app.cli run)
 ```

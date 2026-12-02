@@ -28,11 +28,13 @@ All numbers below are produced by `.\scripts\eval.ps1` on the shipped fixture
 
 | Check | Result |
 |---|---|
+| Test suite | 53/53 (`python -m pytest`) |
 | Injection payloads detected | 20/20 (`tests/test_guard.py`) |
 | Hostile logs change verdict | No (`tests/test_injection.py`) |
 | Tool allow-list enforcement | Pass (unlisted tool raises) |
 | Schema-invalid model output | Retried 2x, then deterministic fallback |
 | Canary leakage in output | Rejected by `assert_safe` |
+| Model round-trip / retry / canary | Driven against a local fake Ollama server (`tests/test_llm_backend.py`) |
 
 ## Backend
 

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Settings · SOC-in-a-Box{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">Runtime configuration</div>
+    <h1>Settings <span class="grad">&amp; options</span></h1>
+    <p class="sub">Read-only view of the active environment. Change these in <code>.env</code>, then restart.</p>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <div class="panel-head"><h2>Model &amp; triage</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Variable</th><th>Current</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td class="t-mono">SOC_LLM</td><td class="t-mono">{{ settings.llm_backend }}</td><td>auto · ollama · openai · deterministic</td></tr>
+          <tr><td class="t-mono">SOC_MODEL</td><td class="t-mono">{{ settings.ollama_model }}</td><td>Ollama model name</td></tr>
+          <tr><td class="t-mono">OLLAMA_URL</td><td class="t-mono">{{ settings.ollama_url }}</td><td>local model endpoint</td></tr>
+          <tr><td class="t-mono">SOC_TEMPERATURE</td><td class="t-mono">{{ settings.temperature }}</td><td>0.0 = repeatable, 0.2 = default</td></tr>
+          <tr><td class="t-mono">SOC_LLM_TIMEOUT</td><td class="t-mono">{{ settings.llm_timeout }} s</td><td>hard limit, then deterministic fallback</td></tr>
+          <tr><td class="t-mono">OPENAI_API_KEY</td><td class="t-mono">{{ 'set' if settings.openai_configured else 'not set' }}</td><td>enables any OpenAI-compatible endpoint</td></tr>
+          <tr><td class="t-mono">OPENAI_BASE_URL</td><td class="t-mono">{{ settings.openai_base_url }}</td><td>LM Studio, vLLM, Groq, OpenAI…</td></tr>
+          <tr><td class="t-mono">OPENAI_MODEL</td><td class="t-mono">{{ settings.openai_model }}</td><td>remote model name</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Detection &amp; correlation</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Variable</th><th>Current</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td class="t-mono">SOC_CORRELATION_WINDOW</td><td class="t-mono">{{ settings.correlation_window }} s</td><td>alerts apart by more than this become separate incidents</td></tr>
+          <tr><td class="t-mono">SOC_RULES</td><td class="t-mono">{{ settings.rules }}</td><td>YAML rule file (hot-reloaded when it changes)</td></tr>
+          <tr><td class="t-mono">SOC_ANSWER_KEY</td><td class="t-mono">{{ settings.answer_key }}</td><td>ground truth used by <code>eval</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sub" style="margin:14px 0 0">
+      Rules use count / distinct / sequence conditions and can be extended without code changes.
+      See <code>app/detect/rules.yaml</code>.
+    </p>
+  </section>
+</div>
+
+<div class="panel mt">
+  <div class="panel-head"><h2>Paths</h2></div>
+  <div class="meta">
+    <div class="meta-item"><div class="meta-label">Database</div><div class="meta-value mono">{{ settings.database }}</div></div>
+    <div class="meta-item"><div class="meta-label">Rules</div><div class="meta-value mono">{{ settings.rules }}</div></div>
+    <div class="meta-item"><div class="meta-label">Data</div><div class="meta-value mono">{{ settings.data_dir }}</div></div>
+    <div class="meta-item"><div class="meta-label">Reports</div><div class="meta-value mono">{{ settings.reports_dir }}</div></div>
+    <div class="meta-item"><div class="meta-label">Evidence</div><div class="meta-value mono">{{ settings.evidence_dir }}</div></div>
+    <div class="meta-item"><div class="meta-label">Version</div><div class="meta-value mono">{{ settings.version }}</div></div>
+  </div>
+</div>
+
+<div class="panel mt">
+  <div class="panel-head"><h2>Performance options</h2></div>
+  <ul class="clean">
+    <li>Rule file is parsed once per version (<code>lru_cache</code> keyed on mtime), so re-runs do not re-read YAML.</li>
+    <li>SQLite runs in WAL mode with indexes on <code>events.ts</code> and <code>events.src_ip</code>.</li>
+    <li>Prompts cap every field at 2,000 characters and every incident at 25 events.</li>
+    <li>Model failures retry twice, then fall back to deterministic rules without blocking the pipeline.</li>
+    <li>CSV export: <a href="/api/export/incidents.csv">/api/export/incidents.csv</a> · JSON: <a href="/api/incidents">/api/incidents</a></li>
+  </ul>
+</div>
+{% endblock %}

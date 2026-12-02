@@ -1,45 +1,68 @@
 {% extends "base.html" %}
 {% block title %}{{ incident.id }} · SOC-in-a-Box{% endblock %}
 {% block content %}
-<a href="/" class="sub">&larr; all incidents</a>
+<a class="sub" href="/">&larr; all incidents</a>
 
-<div class="page-head" style="margin-top:14px">
+<section class="hero" style="margin-top:14px">
   <div>
+    <div class="eyebrow">{{ incident.id }}</div>
     <h1>{{ incident.title }}</h1>
-    <p class="sub mono">{{ incident.id }} · {{ incident.entity }}</p>
+    <p class="sub">Entity <code>{{ incident.entity }}</code> · {{ incident.timeline|length }} timeline entries</p>
   </div>
-  <div style="display:flex;align-items:center;gap:14px">
+  <div class="hero-actions">
     <span class="sev sev-{{ incident.severity }}">{{ incident.severity }}</span>
-    <span class="sub">confidence {{ '%.2f'|format(incident.confidence) }}</span>
+    <a class="btn btn-ghost" href="/reports/incident-{{ incident.id }}.md">Report</a>
+    <a class="btn btn-ghost" href="/api/incidents/{{ incident.id }}">JSON</a>
   </div>
+</section>
+
+<div class="meta mb">
+  <div class="meta-item"><div class="meta-label">Confidence</div><div class="meta-value">{{ '%.2f'|format(incident.confidence) }}</div></div>
+  <div class="meta-item"><div class="meta-label">Model</div><div class="meta-value mono">{{ incident.model }}</div></div>
+  <div class="meta-item"><div class="meta-label">Triage time</div><div class="meta-value">{{ incident.duration_ms }} ms</div></div>
+  <div class="meta-item"><div class="meta-label">Detected</div><div class="meta-value mono">{{ incident.created_at[:19] }}</div></div>
 </div>
 
-<div class="card mb">
-  <h2>Analyst narrative</h2>
+<div class="panel mb">
+  <div class="panel-head">
+    <h2>Analyst narrative</h2>
+    <span class="chips">
+      {% for r in incident.alerts %}<span class="chip">{{ r }}</span>{% endfor %}
+    </span>
+  </div>
   <p style="margin:0">{{ incident.narrative }}</p>
-  <p class="sub mono" style="margin-bottom:0;margin-top:12px">Backend: {{ incident.model }}</p>
 </div>
 
-<div class="grid grid-2">
-  <section class="card">
-    <h2>Timeline</h2>
+{% if incident.injection_hits %}
+<div class="notice mb">
+  <strong>Prompt-injection attempts were found inside the log data.</strong>
+  They were quarantined and did not influence the verdict:
+  <span class="chips" style="margin-top:8px">
+    {% for hit in incident.injection_hits %}<span class="chip">{{ hit }}</span>{% endfor %}
+  </span>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <section class="panel">
+    <div class="panel-head"><h2>Timeline</h2><span class="sub">{{ incident.timeline|length }} events</span></div>
     <ol class="timeline">
       {% for t in incident.timeline %}
       <li>
         <span class="t">{{ t.ts[11:19] }}</span>
-        <span>{{ t.description }}{% if t.event_id %} <span class="eid">#{{ t.event_id }}</span>{% endif %}</span>
+        <span class="desc">{{ t.description }}{% if t.event_id %}<span class="eid">event #{{ t.event_id }}</span>{% endif %}</span>
       </li>
       {% endfor %}
     </ol>
   </section>
 
-  <section style="display:flex;flex-direction:column;gap:16px">
-    <div class="card">
-      <h2>MITRE ATT&amp;CK</h2>
+  <section>
+    <div class="panel">
+      <div class="panel-head"><h2>MITRE ATT&amp;CK</h2><span class="sub">{{ incident.mitre|length }} mapped</span></div>
       {% if incident.mitre %}
-      <ul class="actions" style="list-style:none;padding:0">
+      <ul class="clean">
         {% for m in incident.mitre %}
-        <li><code>{{ m.id }}</code> <span class="sub">{{ m.tactic }}</span> — {{ m.technique }}</li>
+        <li><code>{{ m.id }}</code> <span class="t-dim">{{ m.tactic }}</span> — {{ m.technique }}</li>
         {% endfor %}
       </ul>
       {% else %}
@@ -47,19 +70,11 @@
       {% endif %}
     </div>
 
-    <div class="card">
-      <h2>Recommended actions</h2>
+    <div class="panel">
+      <div class="panel-head"><h2>Recommended actions</h2></div>
       <ol class="actions">
         {% for step in incident.recommendations %}<li>{{ step }}</li>{% endfor %}
       </ol>
-    </div>
-
-    <div class="card">
-      <h2>Correlated alerts</h2>
-      <div class="chips">
-        {% for r in incident.alerts %}<span class="chip">{{ r }}</span>{% endfor %}
-      </div>
-      <p style="margin-bottom:0"><a href="/reports/incident-{{ incident.id }}.md">Download Markdown report &rarr;</a></p>
     </div>
   </section>
 </div>

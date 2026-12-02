@@ -51,7 +51,9 @@ CREATE TABLE IF NOT EXISTS incidents (
     recommendations TEXT NOT NULL,
     confidence      REAL NOT NULL,
     model           TEXT NOT NULL,
-    created_at      TEXT NOT NULL
+    created_at      TEXT NOT NULL,
+    injection_hits  TEXT NOT NULL DEFAULT '[]',
+    duration_ms     REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS trace (
@@ -87,6 +89,16 @@ def connect() -> Iterator[sqlite3.Connection]:
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Additive migrations for databases created by older versions."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(incidents)")}
+    if "injection_hits" not in columns:
+        conn.execute("ALTER TABLE incidents ADD COLUMN injection_hits TEXT NOT NULL DEFAULT '[]'")
+    if "duration_ms" not in columns:
+        conn.execute("ALTER TABLE incidents ADD COLUMN duration_ms REAL NOT NULL DEFAULT 0")
 
 
 def reset_db() -> None:

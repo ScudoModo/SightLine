@@ -1,17 +1,31 @@
 {% extends "base.html" %}
 {% block title %}Agent trace · SOC-in-a-Box{% endblock %}
 {% block content %}
-<div class="page-head">
+<section class="hero">
   <div>
-    <h1>Agent trace</h1>
-    <p class="sub">Every pipeline step, oldest first. Streaming live.</p>
+    <div class="eyebrow">Process visibility</div>
+    <h1>Agent <span class="grad">trace</span></h1>
+    <p class="sub">Every pipeline step, oldest first. Streams live over SSE.</p>
   </div>
-  <span id="live" class="live off">● connecting</span>
+  <div class="hero-actions">
+    <button id="pause" class="btn btn-ghost">Pause</button>
+    <span id="live" class="live off">● connecting</span>
+  </div>
+</section>
+
+<div class="filters" id="filters">
+  <button class="fchip on" data-actor="all">all agents</button>
+  <button class="fchip" data-actor="detector">detector</button>
+  <button class="fchip" data-actor="correlator">correlator</button>
+  <button class="fchip" data-actor="enricher">enricher</button>
+  <button class="fchip" data-actor="analyst">analyst</button>
+  <button class="fchip" data-actor="reporter">reporter</button>
+  <button class="fchip" data-actor="guard">guard</button>
 </div>
 
 <div id="log" class="tracebox">
   {% for r in rows %}
-  <div class="trace-row">
+  <div class="trace-row" data-actor="{{ r.actor }}">
     <span class="trace-n">#{{ r.n }}</span>
     <span class="trace-actor">{{ r.actor }}</span>
     <span class="trace-task">{{ r.task }}</span>
@@ -27,11 +41,32 @@
 <script>
 const box = document.getElementById('log');
 const live = document.getElementById('live');
-let last = null;
+const pauseBtn = document.getElementById('pause');
+let last = null, paused = false, filter = 'all';
+
+pauseBtn.addEventListener('click', () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+  pauseBtn.classList.toggle('btn-ghost', !paused);
+});
+
+document.getElementById('filters').addEventListener('click', (e) => {
+  const chip = e.target.closest('.fchip');
+  if (!chip) return;
+  document.querySelectorAll('.fchip').forEach(c => c.classList.remove('on'));
+  chip.classList.add('on');
+  filter = chip.dataset.actor;
+  document.querySelectorAll('.trace-row').forEach(row => {
+    row.style.display = (filter === 'all' || row.dataset.actor === filter) ? '' : 'none';
+  });
+});
+
+function matches(actor) { return filter === 'all' || actor === filter; }
 
 function row(r) {
   const el = document.createElement('div');
-  el.className = 'trace-row';
+  el.className = 'trace-row new';
+  el.dataset.actor = r.actor;
   const ok = r.result === 'ok' ? 'trace-ok' : 'trace-fail';
   el.innerHTML =
     `<span class="trace-n">#${r.n}</span>` +
@@ -39,11 +74,12 @@ function row(r) {
     `<span class="trace-task">${r.task}</span>` +
     `<span class="trace-action">${r.action}</span>` +
     `<span class="${ok}">${r.result}</span>`;
+  if (!matches(r.actor)) el.style.display = 'none';
   return el;
 }
 
 function add(r) {
-  if (last !== null && r.n <= last) return;
+  if (paused || (last !== null && r.n <= last)) { if (last === null || r.n > last) last = r.n; return; }
   last = r.n;
   box.appendChild(row(r));
   box.scrollTop = box.scrollHeight;

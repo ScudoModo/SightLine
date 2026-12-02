@@ -4,21 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SOC-in-a-Box{% endblock %}</title>
+  <meta name="description" content="AI-agent incident triage for a controlled lab.">
+  <meta name="theme-color" content="#f5f7fc">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="/">SOC<span>·</span>in-a-Box</a>
+      <a class="brand" href="/"><span class="mark">S</span> SOC-in-a-Box</a>
       <nav class="nav">
-        <a href="/">Incidents</a>
-        <a href="/trace">Agent trace</a>
-        <a href="/api/health">Health</a>
+        <a href="/" class="{{ 'on' if request.url.path == '/' else '' }}">Incidents</a>
+        <a href="/trace" class="{{ 'on' if request.url.path == '/trace' else '' }}">Agent trace</a>
+        <a href="/health" class="{{ 'on' if request.url.path == '/health' else '' }}">Health</a>
+        <a href="/settings" class="{{ 'on' if request.url.path == '/settings' else '' }}">Settings</a>
       </nav>
       <div class="topstats">
-        <span>{{ counts.events }} events</span>
-        <span>{{ counts.alerts }} alerts</span>
-        <span class="pill">{{ counts.trace }} trace steps</span>
+        <span><b>{{ counts.events }}</b> events</span>
+        <span><b>{{ counts.alerts }}</b> alerts</span>
+        <span><b>{{ counts.trace }}</b> steps</span>
       </div>
     </div>
   </header>
@@ -28,8 +31,8 @@
   </main>
 
   <footer class="footer">
-    Detection rules are deterministic. Triage runs on the configured local model with
-    read-only tools; all log content is treated as untrusted input.
+    <span>SOC-in-a-Box v{{ version }} · MIT · deterministic detection, agent triage</span>
+    <span>All log content is treated as untrusted input.</span>
   </footer>
 
   {% block scripts %}{% endblock %}

@@ -74,6 +74,8 @@ class Incident(BaseModel):
     confidence: float = 0.0
     model: str = ""
     created_at: datetime
+    injection_hits: list[str] = Field(default_factory=list)
+    duration_ms: float = 0.0
 
 
 class AnalystVerdict(BaseModel):

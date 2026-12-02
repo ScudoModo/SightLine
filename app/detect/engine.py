@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -29,9 +30,16 @@ import yaml
 from ..models import Alert, Event
 
 
-def load_rules(path: Path | str) -> list[dict[str, Any]]:
+@lru_cache(maxsize=8)
+def _load_cached(path: str, mtime: float) -> tuple[dict[str, Any], ...]:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    return data.get("rules", [])
+    return tuple(data.get("rules", []))
+
+
+def load_rules(path: Path | str) -> list[dict[str, Any]]:
+    """Parse rules once per file version; the file is re-read when it changes."""
+    p = Path(path)
+    return list(_load_cached(str(p), p.stat().st_mtime))
 
 
 def _value(event: Event, name: str) -> Any:

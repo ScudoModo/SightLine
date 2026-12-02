@@ -7,6 +7,7 @@ same steps the terminal prints.
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -59,6 +60,7 @@ def run_pipeline(*, llm: LLM | None = None) -> dict[str, Any]:
         conn.execute("DELETE FROM incidents")
 
     for group in groups:
+        started = time.perf_counter()
         context = enrich(group, ToolBox)
         trace_log("enricher", "runtime", group["id"],
                   f"attach {context['event_count']} events, asset {context['asset'].get('role')}",
@@ -80,6 +82,8 @@ def run_pipeline(*, llm: LLM | None = None) -> dict[str, Any]:
             [verdict.severity, context["severity_hint"]], key=lambda s: SEVERITY_RANK.get(s, 0)
         )
         incident = _build_incident(context, verdict, severity, model_label)
+        incident.injection_hits = injection_hits
+        incident.duration_ms = round((time.perf_counter() - started) * 1000, 1)
         _persist(incident)
 
         path = reporter.write_report(incident, backend=model_label, injection_hits=injection_hits)
@@ -174,8 +178,8 @@ def _persist(incident: Incident) -> None:
         conn.execute(
             """INSERT OR REPLACE INTO incidents
                (id, title, severity, entity, alerts, timeline, mitre, narrative,
-                recommendations, confidence, model, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                recommendations, confidence, model, created_at, injection_hits, duration_ms)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 incident.id,
                 incident.title,
@@ -189,6 +193,8 @@ def _persist(incident: Incident) -> None:
                 incident.confidence,
                 incident.model,
                 incident.created_at.isoformat(),
+                json.dumps(incident.injection_hits),
+                incident.duration_ms,
             ),
         )
 

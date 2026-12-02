@@ -1,68 +1,143 @@
 {% extends "base.html" %}
 {% block title %}Incidents · SOC-in-a-Box{% endblock %}
 {% block content %}
-<div class="page-head">
+<section class="hero">
   <div>
-    <h1>Incidents</h1>
+    <div class="eyebrow">AI-assisted triage</div>
+    <h1>Incident <span class="grad">command center</span></h1>
     <p class="sub">
-      Model <code>{{ llm.model }}</code> · backend <code>{{ llm.backend }}</code>
+      Detection is deterministic · triage runs on <code>{{ llm.model }}</code>
+      (<code>{{ llm.backend }}</code>)
       {% if llm.models %}· loaded {{ llm.models|join(', ') }}{% endif %}
     </p>
   </div>
-  <button id="run" class="btn">Run pipeline</button>
-</div>
+  <div class="hero-actions">
+    <select id="backend" title="Model backend for this run">
+      <option value="">backend: auto</option>
+      <option value="deterministic">deterministic</option>
+      <option value="ollama">ollama</option>
+      <option value="openai">openai-compatible</option>
+    </select>
+    <button id="run" class="btn">Run pipeline</button>
+  </div>
+</section>
 
 <div id="status" class="status hidden"></div>
 
-{% if not incidents %}
-  <div class="empty">
-    <p>No incidents yet.</p>
-    <p class="sub">Seed the fixture, then run the pipeline.</p>
+<div class="kpis">
+  <div class="kpi k-critical">
+    <div class="kpi-label">Incidents</div>
+    <div class="kpi-value">{{ counts.incidents }}</div>
+    <div class="kpi-foot">{{ counts.critical }} critical · {{ counts.high }} high</div>
   </div>
-{% else %}
-  <div class="grid grid-3 mb">
-    <div class="card stat-critical">
-      <div class="stat-label">Critical</div>
-      <div class="stat-value">{{ counts.critical }}</div>
-    </div>
-    <div class="card stat-high">
-      <div class="stat-label">High</div>
-      <div class="stat-value">{{ counts.high }}</div>
-    </div>
-    <div class="card stat-info">
-      <div class="stat-label">Alerts</div>
-      <div class="stat-value">{{ counts.alerts }}</div>
-    </div>
+  <div class="kpi k-high">
+    <div class="kpi-label">Alerts</div>
+    <div class="kpi-value">{{ counts.alerts }}</div>
+    <div class="kpi-foot">correlated from {{ counts.events }} events</div>
   </div>
+  <div class="kpi">
+    <div class="kpi-label">Events ingested</div>
+    <div class="kpi-value">{{ counts.events }}</div>
+    <div class="kpi-foot">3 log formats normalized</div>
+  </div>
+  <div class="kpi k-time">
+    <div class="kpi-label">Avg triage</div>
+    <div class="kpi-value">{{ metrics.avg_duration_ms }}<span style="font-size:16px;color:var(--dim)"> ms</span></div>
+    <div class="kpi-foot">{{ metrics.injection_attempts }} injection attempt(s) blocked</div>
+  </div>
+</div>
 
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Incident</th>
-          <th>Entity</th>
-          <th>Severity</th>
-          <th>Rules</th>
-          <th>Conf.</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for i in incidents %}
-        <tr>
-          <td>
-            <a class="mono" href="/incident/{{ i.id }}">{{ i.id }}</a>
-            <div class="row-sub">{{ i.title }}</div>
-          </td>
-          <td class="mono">{{ i.entity }}</td>
-          <td><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span></td>
-          <td class="mono row-sub">{{ i.alerts|join(', ') }}</td>
-          <td>{{ '%.2f'|format(i.confidence) }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<div class="panel mb">
+  <div class="panel-head">
+    <h2>Severity distribution</h2>
+    <span class="sub">{{ counts.incidents }} incident(s)</span>
   </div>
-{% endif %}
+  {% set total = counts.incidents or 1 %}
+  <div class="sevbar">
+    {% if counts.critical %}<span class="s-critical" style="width: {{ (counts.critical / total * 100) | round(1) }}%"></span>{% endif %}
+    {% if counts.high %}<span class="s-high" style="width: {{ (counts.high / total * 100) | round(1) }}%"></span>{% endif %}
+    {% if counts.medium %}<span class="s-medium" style="width: {{ (counts.medium / total * 100) | round(1) }}%"></span>{% endif %}
+    {% if counts.low %}<span class="s-low" style="width: {{ (counts.low / total * 100) | round(1) }}%"></span>{% endif %}
+  </div>
+  <div class="sevlegend">
+    <span><i class="dot" style="background:var(--critical)"></i>critical {{ counts.critical }}</span>
+    <span><i class="dot" style="background:var(--high)"></i>high {{ counts.high }}</span>
+    <span><i class="dot" style="background:var(--medium)"></i>medium {{ counts.medium }}</span>
+    <span><i class="dot" style="background:var(--low)"></i>low {{ counts.low }}</span>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section>
+    <div class="panel-head">
+      <h2>Incidents</h2>
+      <span class="sub">
+        <a href="/api/export/incidents.csv">CSV</a> ·
+        <a href="/api/incidents">JSON</a>
+      </span>
+    </div>
+    <div class="filters" id="incident-filters">
+      <input id="q" class="search" type="search" placeholder="Search id, entity, rule, title…" aria-label="Search incidents">
+      <button class="fchip on" data-sev="all">all</button>
+      <button class="fchip" data-sev="critical">critical</button>
+      <button class="fchip" data-sev="high">high</button>
+      <button class="fchip" data-sev="medium">medium</button>
+      <button class="fchip" data-sev="low">low</button>
+    </div>
+    {% if not incidents %}
+      <div class="empty">
+        <p style="margin:0 0 6px">No incidents yet.</p>
+        <p class="sub" style="margin:0">Run <code>python -m app.cli seed</code>, then press Run pipeline.</p>
+      </div>
+    {% else %}
+      <div class="cards" id="incident-cards">
+        {% for i in incidents %}
+        <a class="icard c-{{ i.severity }}" href="/incident/{{ i.id }}"
+           data-severity="{{ i.severity }}"
+           data-text="{{ i.id }} {{ i.entity }} {{ i.title }} {{ i.alerts|join(' ') }}">
+          <div class="icard-top">
+            <span class="sev sev-{{ i.severity }}">{{ i.severity }}</span>
+            <span class="icard-id">{{ i.id }}</span>
+            {% if i.duration_ms %}<span class="icard-id">· {{ i.duration_ms }} ms</span>{% endif %}
+          </div>
+          <div class="icard-title">{{ i.title }}</div>
+          <div class="icard-meta">
+            <span>entity <b>{{ i.entity }}</b></span>
+            <span>rules <b>{{ i.alerts|join(' · ') }}</b></span>
+            <span>confidence <b>{{ '%.2f'|format(i.confidence) }}</b></span>
+            {% if i.injection_hits %}<span style="color:var(--high)">injected content blocked</span>{% endif %}
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+      <p id="no-matches" class="sub hidden" style="margin:14px 0 0">No incidents match this filter.</p>
+    {% endif %}
+  </section>
+
+  <aside>
+    <div class="panel">
+      <div class="panel-head"><h2>Detection rules</h2><span class="sub">{{ rules|length }} active</span></div>
+      {% for r in rules %}
+      <div class="rule">
+        <span class="rule-id">{{ r.id }}</span>
+        <span style="flex:1">{{ r.title }}</span>
+        <span class="sev sev-{{ r.severity }}">{{ r.severity }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Runtime</h2><a class="sub" href="/api/settings">settings &rarr;</a></div>
+      <ul class="clean">
+        <li>Correlation window <b style="float:right">{{ settings.correlation_window }} s</b></li>
+        <li>OpenAI-compatible <b style="float:right">{{ 'configured' if settings.openai_configured else 'not configured' }}</b></li>
+        <li>Ollama <b style="float:right"><code>{{ settings.ollama_model }}</code></b></li>
+        <li>Uptime <b style="float:right">{{ (metrics.uptime_seconds / 60) | round(1) }} min</b></li>
+        <li>Version <b style="float:right">{{ settings.version }}</b></li>
+      </ul>
+    </div>
+  </aside>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -72,16 +147,48 @@ btn?.addEventListener('click', async () => {
   btn.disabled = true;
   const box = document.getElementById('status');
   box.classList.remove('hidden');
-  box.textContent = 'Running detection and triage…';
+  const backend = document.getElementById('backend').value;
+  box.textContent = `Running detection and triage${backend ? ' on ' + backend : ''}…`;
   try {
-    const res = await fetch('/api/run', { method: 'POST' });
+    const qs = backend ? `?backend=${encodeURIComponent(backend)}` : '';
+    const res = await fetch('/api/run' + qs, { method: 'POST' });
     const data = await res.json();
-    box.textContent = `Done: ${data.events} events, ${data.alerts} alerts, ${data.incidents.length} incidents (${data.model}).`;
-    setTimeout(() => location.reload(), 900);
+    if (!res.ok) throw new Error(data.detail || res.status);
+    box.textContent = `Done: ${data.events} events, ${data.alerts} alerts, ${data.incidents.length} incidents via ${data.model}.`;
+    setTimeout(() => location.reload(), 800);
   } catch (err) {
     box.textContent = 'Failed: ' + err;
     btn.disabled = false;
   }
+});
+
+const search = document.getElementById('q');
+const filters = document.getElementById('incident-filters');
+const cards = [...document.querySelectorAll('.icard')];
+const none = document.getElementById('no-matches');
+let severity = 'all';
+
+function applyFilter() {
+  const q = (search?.value || '').toLowerCase().trim();
+  let shown = 0;
+  cards.forEach(card => {
+    const okSev = severity === 'all' || card.dataset.severity === severity;
+    const okText = !q || card.dataset.text.toLowerCase().includes(q);
+    const show = okSev && okText;
+    card.style.display = show ? '' : 'none';
+    if (show) shown++;
+  });
+  none?.classList.toggle('hidden', shown > 0 || cards.length === 0);
+}
+
+search?.addEventListener('input', applyFilter);
+filters?.addEventListener('click', (e) => {
+  const chip = e.target.closest('.fchip');
+  if (!chip) return;
+  filters.querySelectorAll('.fchip').forEach(c => c.classList.remove('on'));
+  chip.classList.add('on');
+  severity = chip.dataset.sev;
+  applyFilter();
 });
 </script>
 {% endblock %}

@@ -1,0 +1,8 @@
+services:
+  soc-in-a-box:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      SOC_LLM: deterministic
+    restart: unless-stopped
