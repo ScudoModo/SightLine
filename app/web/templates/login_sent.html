@@ -1,0 +1,43 @@
+{% extends "auth_base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Check your inbox{% endblock %}
+{% block content %}
+<div class="auth-head">
+  <span class="eyebrow"><i></i> One-time access</span>
+  <h2>Check your inbox</h2>
+  <p>We sent a sign-in link and a six-digit code to <b>{{ email or 'your email' }}</b>. The code expires in 10 minutes and can be used once.</p>
+</div>
+
+{% if error %}<div class="notice danger"><b>Code not accepted.</b> {{ error }}</div>{% endif %}
+
+{% if message and dev_mailbox %}
+<div class="dev-mail">
+  <div class="dev-mail-head"><span>Local dev mailbox</span><b>SMTP not configured</b></div>
+  <a class="btn btn-primary btn-block" href="{{ message.link }}">Open magic link {{ '<svg class="icon"><use href="#i-arrow-right"></use></svg>'|safe }}</a>
+  <div class="dev-code">
+    <span>Or enter this code</span>
+    <b>{{ message.code }}</b>
+  </div>
+</div>
+{% endif %}
+
+<form class="auth-form" method="post" action="/auth/otp">
+  <input type="hidden" name="email" value="{{ email }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label class="field">
+    <span>Six-digit code</span>
+    <input class="otp-input" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+           placeholder="000000" autocomplete="one-time-code" required autofocus>
+  </label>
+  <button class="btn btn-primary btn-block" type="submit">Verify and continue</button>
+</form>
+
+<div class="auth-links">
+  <a href="/login?next={{ next }}">Use a different email</a>
+  <a href="/login/sent?email={{ email }}&next={{ next }}">Resend</a>
+</div>
+
+{% if dev_mailbox %}
+<p class="auth-note">No email arrived? Open the <a href="/dev/inbox">dev mailbox</a>. In production configure SMTP and set <code>SIGHTLINE_DEV_MAILBOX=off</code>.</p>
+{% endif %}
+{% endblock %}

@@ -25,6 +25,7 @@ class Event(BaseModel):
     dst_port: int | None = None
     path: str | None = None
     cmdline: str | None = None
+    mac: str | None = None
     raw: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("ts")
@@ -76,6 +77,10 @@ class Incident(BaseModel):
     created_at: datetime
     injection_hits: list[str] = Field(default_factory=list)
     duration_ms: float = 0.0
+    status: str = "new"
+    assignee: str = "unassigned"
+    device_id: str | None = None
+    updated_at: datetime | None = None
 
 
 class AnalystVerdict(BaseModel):

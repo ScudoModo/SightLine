@@ -1,73 +1,164 @@
 {% extends "base.html" %}
-{% block title %}Settings · SOC-in-a-Box{% endblock %}
+{% from "macros.html" import icon %}
+{% block title %}Settings{% endblock %}
+{% block crumb %}Settings{% endblock %}
 {% block content %}
-<section class="hero">
+<div class="page-head">
   <div>
-    <div class="eyebrow">Runtime configuration</div>
-    <h1>Settings <span class="grad">&amp; options</span></h1>
-    <p class="sub">Read-only view of the active environment. Change these in <code>.env</code>, then restart.</p>
+    <span class="eyebrow"><i></i> Runtime configuration</span>
+    <h1>Settings</h1>
+    <p class="page-sub">Models, providers, authentication and workspace paths. Keys are written to <code class="mono">{{ env_path }}</code> and never rendered back.</p>
+  </div>
+  <div class="page-actions">
+    <span class="pill {{ 'ok' if health.available else 'warn' }}"><i></i>{{ health.provider }} · {{ health.model }}</span>
+    <a class="btn btn-ghost" href="/health">{{ icon('activity') }} Health checks</a>
+  </div>
+</div>
+
+<div class="tabs static-tabs" data-tabs>
+  <button class="tab on" data-tab="models">{{ icon('cpu') }} Models</button>
+  <button class="tab" data-tab="access">{{ icon('lock') }} Access</button>
+  <button class="tab" data-tab="workspace">{{ icon('database') }} Workspace</button>
+</div>
+
+<section class="tab-panel on" data-panel="models">
+  <div class="grid-12">
+    <div class="panel span-7">
+      <div class="panel-head"><div><h2>Model routing</h2><span class="panel-sub">One interface, local and paid providers</span></div><span class="pill {{ 'ok' if health.available else 'warn' }}">{{ 'live' if health.available else 'fallback active' }}</span></div>
+      <form class="stack" data-provider-form>
+        <label class="field"><span>Active provider</span>
+          <select name="provider" id="provider-select">
+            <option value="auto">Auto — follow the fallback chain</option>
+            <option value="deterministic">Deterministic rules only</option>
+            {% for provider in settings.providers %}
+            <option value="{{ provider.name }}" {{ 'selected' if health.backend == provider.name }}>{{ provider.label }}{% if provider.local %} · local{% endif %}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="form-grid">
+          <label class="field"><span>Base URL</span><input name="base" id="provider-base" placeholder="https://api.openai.com/v1" class="mono"></label>
+          <label class="field"><span>Model</span><input name="model" id="provider-model" placeholder="gpt-4o-mini" class="mono"></label>
+        </div>
+        <label class="field"><span>API key</span><input name="api_key" type="password" autocomplete="off" placeholder="Paste a new key to store it in .env"><small>Leave blank to keep the current key. The value is never returned by the API.</small></label>
+        <div class="form-foot">
+          <span class="muted small">Fallback chain: <code class="mono chain">{{ settings.llm_chain }}</code></span>
+          <div class="button-row"><button class="btn btn-ghost" type="button" data-provider-test>{{ icon('zap') }} Test</button><button class="btn btn-primary" type="submit">{{ icon('check') }} Save routing</button></div>
+        </div>
+      </form>
+      <div id="provider-result" class="notice hidden"></div>
+    </div>
+
+    <div class="panel span-5">
+      <div class="panel-head"><div><h2>Provider health</h2><span class="panel-sub">Cached for 15 seconds</span></div><button class="icon-btn tiny" data-provider-refresh title="Refresh">{{ icon('refresh') }}</button></div>
+      <div class="provider-stack">
+        <div class="provider-active">
+          <span class="provider-icon {{ 'local' if health.local else 'remote' }}">{{ icon('cpu') if health.local else icon('cloud') }}</span>
+          <div><small>Active analyst</small><b>{{ health.provider }}</b><span class="mono">{{ health.model }}</span></div>
+          <span class="pill {{ 'ok' if health.available else 'warn' }}">{{ 'live' if health.available else 'fallback' }}</span>
+        </div>
+        {% for item in health.chain %}
+        <div class="provider-row">
+          <span class="dot {{ 'on' if item.reachable else 'off' }}"></span>
+          <span>{{ item.label }}</span>
+          <small>{{ 'ready' if item.reachable else ('key needed' if not item.configured else 'offline') }}</small>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="notice">{{ health.note }}</div>
+    </div>
+
+    <div class="panel span-12">
+      <div class="panel-head"><div><h2>Configured providers</h2><span class="panel-sub">Local Ollama, frontier APIs and OpenAI-compatible servers</span></div></div>
+      <div class="provider-grid">
+        {% for provider in settings.providers %}
+        <div class="provider-card {{ 'on' if provider.name == health.backend }} {{ 'ready' if provider.configured }}">
+          <div class="provider-card-head"><span class="provider-icon {{ 'local' if provider.local else 'remote' }}">{{ icon('cpu') if provider.local else icon('cloud') }}</span><div><b>{{ provider.label }}</b><small>{{ 'local runtime' if provider.local else 'hosted API' }}</small></div><span class="dot {{ 'on' if provider.configured else 'off' }}"></span></div>
+          <p>{{ provider.hint }}</p>
+          <div class="provider-meta"><span class="mono">{{ provider.model }}</span><span class="chip subtle">{{ provider.configured and 'configured' or 'key needed' }}</span></div>
+          <button class="btn btn-ghost btn-sm" type="button" data-provider-pick="{{ provider.name }}" data-base="{{ provider.base }}" data-model="{{ provider.model }}">{{ icon('settings') }} Configure</button>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
   </div>
 </section>
 
-<div class="grid-2">
-  <section class="panel">
-    <div class="panel-head"><h2>Model &amp; triage</h2></div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Variable</th><th>Current</th><th>What it does</th></tr></thead>
-        <tbody>
-          <tr><td class="t-mono">SOC_LLM</td><td class="t-mono">{{ settings.llm_backend }}</td><td>auto · ollama · openai · deterministic</td></tr>
-          <tr><td class="t-mono">SOC_MODEL</td><td class="t-mono">{{ settings.ollama_model }}</td><td>Ollama model name</td></tr>
-          <tr><td class="t-mono">OLLAMA_URL</td><td class="t-mono">{{ settings.ollama_url }}</td><td>local model endpoint</td></tr>
-          <tr><td class="t-mono">SOC_TEMPERATURE</td><td class="t-mono">{{ settings.temperature }}</td><td>0.0 = repeatable, 0.2 = default</td></tr>
-          <tr><td class="t-mono">SOC_LLM_TIMEOUT</td><td class="t-mono">{{ settings.llm_timeout }} s</td><td>hard limit, then deterministic fallback</td></tr>
-          <tr><td class="t-mono">OPENAI_API_KEY</td><td class="t-mono">{{ 'set' if settings.openai_configured else 'not set' }}</td><td>enables any OpenAI-compatible endpoint</td></tr>
-          <tr><td class="t-mono">OPENAI_BASE_URL</td><td class="t-mono">{{ settings.openai_base_url }}</td><td>LM Studio, vLLM, Groq, OpenAI…</td></tr>
-          <tr><td class="t-mono">OPENAI_MODEL</td><td class="t-mono">{{ settings.openai_model }}</td><td>remote model name</td></tr>
-        </tbody>
-      </table>
+<section class="tab-panel" data-panel="access">
+  <div class="grid-12">
+    <div class="panel span-7">
+      <div class="panel-head"><div><h2>Passwordless access</h2><span class="panel-sub">Magic link + six-digit code</span></div><span class="pill {{ 'ok' if settings.auth_enabled else 'warn' }}">{{ 'enabled' if settings.auth_enabled else 'disabled' }}</span></div>
+      <div class="kv">
+        <div><span>Authentication</span><b>{{ 'Enabled' if settings.auth_enabled else 'Disabled (demo mode)' }}</b></div>
+        <div><span>Signup</span><b>{{ 'Open — first user is admin' if settings.allow_signup else 'Closed' }}</b></div>
+        <div><span>Email delivery</span><b>{{ 'SMTP configured' if settings.smtp_configured else 'Local dev mailbox' }}</b></div>
+        <div><span>Session lifetime</span><b>{{ settings.session_ttl_hours }} hours</b></div>
+        <div><span>Code lifetime</span><b>{{ settings.otp_ttl_minutes }} minutes · single use</b></div>
+        <div><span>Cookies</span><b>HttpOnly · SameSite=Lax</b></div>
+        <div><span>CSRF</span><b>Per-session header token</b></div>
+      </div>
+      <div class="notice">
+        <b>Production checklist.</b> Set <code>SIGHTLINE_SMTP_*</code>, set <code>SIGHTLINE_DEV_MAILBOX=off</code>, serve behind TLS and set <code>SIGHTLINE_COOKIE_SECURE=on</code>.
+      </div>
     </div>
-  </section>
 
-  <section class="panel">
-    <div class="panel-head"><h2>Detection &amp; correlation</h2></div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Variable</th><th>Current</th><th>What it does</th></tr></thead>
-        <tbody>
-          <tr><td class="t-mono">SOC_CORRELATION_WINDOW</td><td class="t-mono">{{ settings.correlation_window }} s</td><td>alerts apart by more than this become separate incidents</td></tr>
-          <tr><td class="t-mono">SOC_RULES</td><td class="t-mono">{{ settings.rules }}</td><td>YAML rule file (hot-reloaded when it changes)</td></tr>
-          <tr><td class="t-mono">SOC_ANSWER_KEY</td><td class="t-mono">{{ settings.answer_key }}</td><td>ground truth used by <code>eval</code></td></tr>
-        </tbody>
-      </table>
+    <div class="panel span-5">
+      <div class="panel-head"><div><h2>Workspace users</h2><span class="panel-sub">{{ users|length }} account(s)</span></div></div>
+      {% if users %}
+      <div class="user-list">
+        {% for account in users %}
+        <div class="user-row">
+          <span class="avatar">{{ (account.name or account.email)[:1]|upper }}</span>
+          <div><b>{{ account.name or 'Analyst' }}</b><small>{{ account.email }}</small></div>
+          <span class="chip subtle">{{ account.role }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted small">Sign-in is disabled in this environment. The demo analyst is used for attribution.</p>
+      {% endif %}
+      <div class="divider"></div>
+      <div class="kv">
+        <div><span>Dev mailbox</span><b>{{ 'On — local only' if settings.dev_mailbox else 'Off' }}</b></div>
+        <div><span>Public URL</span><b class="mono small-value">{{ settings.public_url }}</b></div>
+      </div>
     </div>
-    <p class="sub" style="margin:14px 0 0">
-      Rules use count / distinct / sequence conditions and can be extended without code changes.
-      See <code>app/detect/rules.yaml</code>.
-    </p>
-  </section>
-</div>
-
-<div class="panel mt">
-  <div class="panel-head"><h2>Paths</h2></div>
-  <div class="meta">
-    <div class="meta-item"><div class="meta-label">Database</div><div class="meta-value mono">{{ settings.database }}</div></div>
-    <div class="meta-item"><div class="meta-label">Rules</div><div class="meta-value mono">{{ settings.rules }}</div></div>
-    <div class="meta-item"><div class="meta-label">Data</div><div class="meta-value mono">{{ settings.data_dir }}</div></div>
-    <div class="meta-item"><div class="meta-label">Reports</div><div class="meta-value mono">{{ settings.reports_dir }}</div></div>
-    <div class="meta-item"><div class="meta-label">Evidence</div><div class="meta-value mono">{{ settings.evidence_dir }}</div></div>
-    <div class="meta-item"><div class="meta-label">Version</div><div class="meta-value mono">{{ settings.version }}</div></div>
   </div>
-</div>
+</section>
 
-<div class="panel mt">
-  <div class="panel-head"><h2>Performance options</h2></div>
-  <ul class="clean">
-    <li>Rule file is parsed once per version (<code>lru_cache</code> keyed on mtime), so re-runs do not re-read YAML.</li>
-    <li>SQLite runs in WAL mode with indexes on <code>events.ts</code> and <code>events.src_ip</code>.</li>
-    <li>Prompts cap every field at 2,000 characters and every incident at 25 events.</li>
-    <li>Model failures retry twice, then fall back to deterministic rules without blocking the pipeline.</li>
-    <li>CSV export: <a href="/api/export/incidents.csv">/api/export/incidents.csv</a> · JSON: <a href="/api/incidents">/api/incidents</a></li>
-  </ul>
-</div>
+<section class="tab-panel" data-panel="workspace">
+  <div class="grid-12">
+    <div class="panel span-6">
+      <div class="panel-head"><div><h2>Paths &amp; runtime</h2><span class="panel-sub">Everything stays inside the project</span></div></div>
+      <div class="kv">
+        <div><span>Database</span><b class="mono small-value">{{ settings.database }}</b></div>
+        <div><span>Reports</span><b class="mono small-value">{{ settings.reports_dir }}</b></div>
+        <div><span>Evidence</span><b class="mono small-value">{{ settings.evidence_dir }}</b></div>
+        <div><span>Rules</span><b class="mono small-value">app/detect/rules.yaml</b></div>
+        <div><span>Correlation window</span><b>{{ settings.correlation_window }} seconds</b></div>
+        <div><span>Version</span><b>{{ settings.version }}</b></div>
+      </div>
+    </div>
+    <div class="panel span-6">
+      <div class="panel-head"><div><h2>Environment variables</h2><span class="panel-sub">SIGHTLINE_* · SOC_* still accepted</span></div></div>
+      <div class="code-block">
+        <div><span>SIGHTLINE_LLM</span><code>auto</code></div>
+        <div><span>SIGHTLINE_LLM_CHAIN</span><code>ollama,openai,…</code></div>
+        <div><span>SIGHTLINE_OLLAMA_URL</span><code>http://127.0.0.1:11434</code></div>
+        <div><span>SIGHTLINE_CORRELATION_WINDOW</span><code>900</code></div>
+        <div><span>SIGHTLINE_AUTH</span><code>on</code></div>
+        <div><span>SIGHTLINE_COOKIE_SECURE</span><code>off</code></div>
+      </div>
+      <p class="muted small">Changes written from this page go to <code class="mono">{{ env_path }}</code>. A restart is required for some values.</p>
+    </div>
+    <div class="panel span-12">
+      <div class="panel-head"><div><h2>Demo data</h2><span class="panel-sub">Reset, reseed and rerun from the console</span></div></div>
+      <div class="button-row">
+        <button class="btn btn-ghost" data-seed>{{ icon('database') }} Reload demo fixture</button>
+        <button class="btn btn-primary" data-run>{{ icon('play') }} Run detection</button>
+        <a class="btn btn-ghost" href="/api/settings">{{ icon('external') }} Settings JSON</a>
+      </div>
+      <div class="notice"><b>Reset from the CLI.</b> <code>python -m app.cli reset</code> then <code>seed</code> and <code>run</code>. Runtime files live under <code>data/</code>, <code>reports/</code> and <code>evidence/</code>.</div>
+    </div>
+  </div>
+</section>
 {% endblock %}

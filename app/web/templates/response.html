@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, sev, status %}
+{% block title %}Response{% endblock %}
+{% block crumb %}Response{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow"><i></i> Containment &amp; recovery</span>
+    <h1>Response center</h1>
+    <p class="page-sub">Every action is allow-listed, human-confirmed and written to the audit trail. Endpoint controls are simulated in this build — no remote shell.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/api/blocklist">{{ icon('database') }} Blocklist JSON</a>
+    <a class="btn btn-primary" href="/incidents">{{ icon('alert') }} Open incidents</a>
+  </div>
+</div>
+
+<div class="kpi-grid kpi-grid-4">
+  <div class="kpi cyan"><div class="kpi-top"><span class="kpi-label">Actions taken</span><span class="kpi-icon">{{ icon('shield') }}</span></div><div class="kpi-value">{{ stats.actions }}</div><div class="kpi-foot">All recorded and attributable</div></div>
+  <div class="kpi red"><div class="kpi-top"><span class="kpi-label">Indicators blocked</span><span class="kpi-icon">{{ icon('target') }}</span></div><div class="kpi-value">{{ stats.blocked }}</div><div class="kpi-foot">Active edge blocks</div></div>
+  <div class="kpi amber"><div class="kpi-top"><span class="kpi-label">Hosts isolated</span><span class="kpi-icon">{{ icon('devices') }}</span></div><div class="kpi-value">{{ stats.isolated }}</div><div class="kpi-foot">Simulated network containment</div></div>
+  <div class="kpi emerald"><div class="kpi-top"><span class="kpi-label">Cases contained</span><span class="kpi-icon">{{ icon('check') }}</span></div><div class="kpi-value">{{ stats.contained }}</div><div class="kpi-foot">Contained, eradicated or resolved</div></div>
+</div>
+
+<div class="grid-12">
+  <section class="panel span-7">
+    <div class="panel-head"><div><h2>Response history</h2><span class="panel-sub">Newest first · {{ actions|length }} action(s)</span></div></div>
+    {% if actions %}
+    <div class="action-list roomy">
+      {% for action in actions %}
+      <div class="action-item">
+        <span class="action-dot {{ 'danger' if action.action in ('isolate_host','block_ip','kill_process','quarantine_file') else 'ok' }}"></span>
+        <div class="action-main">
+          <div class="action-top"><b>{{ action.action|replace('_',' ')|title }}</b><span class="chip subtle">{{ action.status }}</span><time>{{ action.created_at|ago }}</time></div>
+          <p class="mono">{{ action.target }}</p>
+          <small>{{ action.actor }}{% if action.device_hostname %} · {{ action.device_hostname }}{% endif %}{% if action.incident_id %} · <a href="/incident/{{ action.incident_id }}">{{ action.incident_id }}</a>{% endif %}</small>
+          <small class="action-result">{{ action.result }}</small>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty"><div class="empty-icon">{{ icon('shield') }}</div><h3>No response actions yet</h3><p>Open an incident and run a playbook to contain a host or block an indicator.</p><a class="btn btn-primary" href="/incidents">Open incident queue</a></div>
+    {% endif %}
+  </section>
+
+  <section class="panel span-5">
+    <div class="panel-head"><div><h2>Playbooks</h2><span class="panel-sub">Chain the right actions</span></div></div>
+    <div class="playbook-stack">
+      {% for key, book in playbooks.items() %}
+      <div class="playbook compact">
+        <div class="playbook-head"><span class="playbook-icon">{{ icon('shield') if key == 'contain' else icon('zap') if key == 'eradicate' else icon('refresh') }}</span><div><b>{{ book.label }}</b><small>{{ book.description }}</small></div></div>
+        <ul>{% for step in book.steps %}<li>{{ step }}</li>{% endfor %}</ul>
+        {% if incidents %}
+        <form class="playbook-run" data-response-form data-incident="{{ incidents[0].id }}" data-action="run_playbook">
+          <input type="hidden" name="target" value="{{ key }}">
+          <select class="select compact" data-playbook-incident>
+            {% for incident in incidents %}<option value="{{ incident.id }}">{{ incident.id }} · {{ incident.title[:42] }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-ghost btn-sm" type="submit">Run</button>
+        </form>
+        {% else %}<p class="muted small">No open incident to run against.</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel span-6">
+    <div class="panel-head"><div><h2>Active blocklist</h2><span class="panel-sub">Indicators denied at the edge</span></div><span class="panel-sub">{{ blocklist|length }} active</span></div>
+    {% if blocklist %}
+    <div class="table-wrap">
+      <table class="table blocklist-table">
+        <thead><tr><th>Indicator</th><th>Kind</th><th>Reason</th><th>Added</th><th></th></tr></thead>
+        <tbody>
+        {% for entry in blocklist %}
+        <tr>
+          <td class="mono">{{ entry.indicator }}</td>
+          <td><span class="chip subtle">{{ entry.kind }}</span></td>
+          <td class="muted">{{ entry.reason }}{% if entry.incident_id %}<span class="cell-sub"><a href="/incident/{{ entry.incident_id }}">{{ entry.incident_id }}</a></span>{% endif %}</td>
+          <td class="muted nowrap">{{ entry.created_at|ago }}</td>
+          <td><button class="icon-btn tiny danger" data-unblock="{{ entry.id }}" title="Remove block">{{ icon('trash') }}</button></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty small"><h3>Blocklist is empty</h3><p>Block a source IP from an incident to add an entry.</p></div>
+    {% endif %}
+    <div class="divider"></div>
+    <form class="inline-form" data-block-form>
+      <input class="mono" name="indicator" placeholder="203.0.113.9 or evil.example" required>
+      <select class="select compact" name="kind"><option value="ip">IP</option><option value="domain">Domain</option><option value="url">URL</option><option value="hash">Hash</option></select>
+      <button class="btn btn-ghost btn-sm" type="submit">{{ icon('plus') }} Block</button>
+    </form>
+  </section>
+
+  <section class="panel span-6">
+    <div class="panel-head"><div><h2>Open cases</h2><span class="panel-sub">Containment candidates</span></div><a class="link-sm" href="/incidents?status=new">All new {{ icon('arrow-right') }}</a></div>
+    {% if incidents %}
+    <div class="related-list">
+      {% for incident in incidents[:8] %}
+      <a class="related-row" href="/incident/{{ incident.id }}#response">{{ sev(incident.severity) }}<span>{{ incident.title }}</span><small class="mono">{{ incident.id }}</small>{{ icon('arrow-right') }}</a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty small"><h3>Queue is clear</h3><p>No new or investigating incidents remain.</p></div>
+    {% endif %}
+    <div class="notice">
+      <b>Safety model.</b> Actions are restricted to an allow-list. Isolation is simulated at the inventory layer, blocks are recorded in the local blocklist, and no command is ever sent to an endpoint.
+    </div>
+  </section>
+</div>
+{% endblock %}

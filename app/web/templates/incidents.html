@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, sev, status %}
+{% block title %}Incidents{% endblock %}
+{% block crumb %}Incidents{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow"><i></i> Detection &amp; triage</span>
+    <h1>Incident queue</h1>
+    <p class="page-sub">{{ total }} incident(s) · {{ counts.open }} open · {{ counts.critical }} critical · correlated from {{ counts.alerts }} alerts.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/api/export/incidents.csv">{{ icon('download') }} CSV</a>
+    <button class="btn btn-primary" type="button" data-run>{{ icon('play') }} Run detection</button>
+  </div>
+</div>
+
+<form class="filterbar" method="get" action="/incidents">
+  <div class="filter-search">{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="Search id, title, entity, narrative…"></div>
+  <div class="filter-chips">
+    <a class="fchip {{ 'on' if not severity }}" href="/incidents?q={{ q|urlencode }}&status={{ status }}">All</a>
+    {% for level in ['critical','high','medium','low'] %}
+    <a class="fchip {{ 'on' if severity == level }}" href="/incidents?q={{ q|urlencode }}&severity={{ level }}&status={{ status }}">{{ level }}</a>
+    {% endfor %}
+  </div>
+  <select name="status" class="select compact" data-auto-submit>
+    <option value="">Any status</option>
+    {% for value in ['new','investigating','contained','eradicated','resolved','false_positive'] %}
+    <option value="{{ value }}" {{ 'selected' if status == value }}>{{ value|replace('_',' ')|title }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-ghost btn-sm" type="submit">{{ icon('filter') }} Apply</button>
+  {% if q or severity or status %}<a class="link-sm" href="/incidents">Clear</a>{% endif %}
+</form>
+
+<section class="panel">
+  <div class="panel-head">
+    <div><h2>Cases</h2><span class="panel-sub">Sorted by severity, then newest</span></div>
+    <span class="panel-sub">{{ total }} result(s)</span>
+  </div>
+  {% if incidents %}
+  <div class="table-wrap">
+    <table class="table incidents-table">
+      <thead>
+        <tr><th>Severity</th><th>Incident</th><th>Entity</th><th>Device</th><th>ATT&amp;CK</th><th>Status</th><th>Confidence</th><th>Detected</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for incident in incidents %}
+        <tr>
+          <td>{{ sev(incident.severity) }}</td>
+          <td>
+            <a class="cell-title" href="/incident/{{ incident.id }}">{{ incident.title }}</a>
+            <span class="cell-sub mono">{{ incident.id }} · {{ incident.alerts|join(' + ') }}</span>
+          </td>
+          <td><span class="mono">{{ incident.entity }}</span>{% if incident.injection_hits %}<span class="cell-sub warn-text">injection blocked</span>{% endif %}</td>
+          <td>
+            {% if incident.device_hostname %}
+            <a class="cell-link" href="/devices/{{ incident.device_id }}">{{ incident.device_hostname }}</a>
+            <span class="cell-sub mono">{{ incident.device_mac }}</span>
+            {% else %}<span class="muted">unassigned</span>{% endif %}
+          </td>
+          <td>
+            <div class="tech-stack">
+            {% for hit in incident.mitre[:2] %}<span class="chip subtle mono">{{ hit.id }}</span>{% else %}<span class="muted">—</span>{% endfor %}
+            </div>
+          </td>
+          <td>{{ status(incident.status) }}</td>
+          <td><span class="confidence">{{ (incident.confidence * 100)|round(0)|int }}%</span></td>
+          <td class="muted nowrap">{{ incident.created_at|ago }}</td>
+          <td class="row-actions">
+            <a class="icon-btn tiny" href="/incident/{{ incident.id }}" title="Open">{{ icon('eye') }}</a>
+            <a class="icon-btn tiny" href="/incident/{{ incident.id }}/report.html?download=1" title="Download report">{{ icon('download') }}</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <div class="pagination">
+    <a class="btn btn-ghost btn-sm {{ 'disabled' if page <= 1 }}" href="/incidents?q={{ q|urlencode }}&severity={{ severity }}&status={{ status }}&page={{ page - 1 }}">Previous</a>
+    <span>Page {{ page }} of {{ pages }}</span>
+    <a class="btn btn-ghost btn-sm {{ 'disabled' if page >= pages }}" href="/incidents?q={{ q|urlencode }}&severity={{ severity }}&status={{ status }}&page={{ page + 1 }}">Next</a>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty">
+    <div class="empty-icon">{{ icon('radar') }}</div>
+    <h3>No incidents match this view</h3>
+    <p>Clear the filters, or load the demo fixture and run detection.</p>
+    <div class="empty-actions"><a class="btn btn-ghost" href="/incidents">Clear filters</a><button class="btn btn-primary" data-run>Run detection</button></div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -38,7 +38,7 @@ Write-Host 'Seeding fixture...'
 & $venvPy -m app.cli seed
 
 Write-Host ''
-Write-Host 'Ready. Next:'
-Write-Host '  .\scripts\demo.ps1     # full demo + dashboard'
+Write-Host 'Sightline is ready. Next:'
+Write-Host '  .\scripts\demo.ps1     # seed, triage and open the console'
 Write-Host '  .\scripts\test.ps1     # run the test suite'
 Write-Host '  .\scripts\eval.ps1     # score against the answer key'

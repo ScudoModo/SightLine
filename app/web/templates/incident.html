@@ -1,81 +1,289 @@
 {% extends "base.html" %}
-{% block title %}{{ incident.id }} · SOC-in-a-Box{% endblock %}
+{% from "macros.html" import icon, sev, status, risk %}
+{% block title %}{{ incident.id }}{% endblock %}
+{% block crumb %}Incident {{ incident.id }}{% endblock %}
 {% block content %}
-<a class="sub" href="/">&larr; all incidents</a>
-
-<section class="hero" style="margin-top:14px">
-  <div>
-    <div class="eyebrow">{{ incident.id }}</div>
+<div class="incident-head">
+  <div class="incident-title">
+    <a class="back-link" href="/incidents">{{ icon('arrow-right', 'flip') }} Incident queue</a>
+    <div class="incident-badges">{{ sev(incident.severity) }}{{ status(incident.status) }}<span class="chip subtle mono">{{ incident.id }}</span></div>
     <h1>{{ incident.title }}</h1>
-    <p class="sub">Entity <code>{{ incident.entity }}</code> · {{ incident.timeline|length }} timeline entries</p>
+    <p class="page-sub">Entity <span class="mono">{{ incident.entity }}</span> · detected {{ incident.created_at|shortdt }} · {{ incident.timeline|length }} timeline events · {{ incident.mitre|length }} ATT&amp;CK techniques.</p>
   </div>
-  <div class="hero-actions">
-    <span class="sev sev-{{ incident.severity }}">{{ incident.severity }}</span>
-    <a class="btn btn-ghost" href="/reports/incident-{{ incident.id }}.md">Report</a>
-    <a class="btn btn-ghost" href="/api/incidents/{{ incident.id }}">JSON</a>
+  <div class="page-actions">
+    <div class="report-menu">
+      <a class="btn btn-ghost" href="/incident/{{ incident.id }}/report.html" target="_blank">{{ icon('eye') }} Preview</a>
+      <a class="btn btn-primary" href="/incident/{{ incident.id }}/report.html?download=1">{{ icon('download') }} Download report</a>
+      <div class="report-formats"><a href="/incident/{{ incident.id }}/report.md">Markdown</a><a href="/incident/{{ incident.id }}/report.json">JSON</a></div>
+    </div>
+    {% if device %}
+    <button class="btn {{ 'btn-danger' if device.status != 'isolated' else 'btn-ghost' }}" type="button"
+            data-isolate="{{ device.id }}" data-isolated="{{ 'true' if device.status == 'isolated' else 'false' }}">
+      {{ icon('shield') }} {{ 'Release host' if device.status == 'isolated' else 'Isolate host' }}
+    </button>
+    {% endif %}
   </div>
-</section>
-
-<div class="meta mb">
-  <div class="meta-item"><div class="meta-label">Confidence</div><div class="meta-value">{{ '%.2f'|format(incident.confidence) }}</div></div>
-  <div class="meta-item"><div class="meta-label">Model</div><div class="meta-value mono">{{ incident.model }}</div></div>
-  <div class="meta-item"><div class="meta-label">Triage time</div><div class="meta-value">{{ incident.duration_ms }} ms</div></div>
-  <div class="meta-item"><div class="meta-label">Detected</div><div class="meta-value mono">{{ incident.created_at[:19] }}</div></div>
 </div>
 
-<div class="panel mb">
-  <div class="panel-head">
-    <h2>Analyst narrative</h2>
-    <span class="chips">
-      {% for r in incident.alerts %}<span class="chip">{{ r }}</span>{% endfor %}
-    </span>
+<div class="meta-grid">
+  <div class="meta-card"><span>Confidence</span><b>{{ (incident.confidence * 100)|round(0)|int }}%</b><small>{{ incident.model }}</small></div>
+  <div class="meta-card"><span>Affected device</span><b>{{ device.hostname if device else 'Unassigned' }}</b><small class="mono">{{ device.mac if device else incident.entity }}</small></div>
+  <div class="meta-card"><span>Triage time</span><b>{{ incident.duration_ms }}<small>ms</small></b><small>{{ incident.alerts|length }} rule(s) fired</small></div>
+  <div class="meta-card"><span>Assignee</span><b>{{ incident.assignee|title }}</b><small>{{ incident.updated_at|ago if incident.updated_at else 'not updated' }}</small></div>
+</div>
+
+<div class="incident-layout">
+  <div class="incident-main">
+    <div class="tabs" data-tabs>
+      <button class="tab on" data-tab="overview">{{ icon('target') }} Overview</button>
+      <button class="tab" data-tab="timeline">{{ icon('clock') }} Timeline <b>{{ incident.timeline|length }}</b></button>
+      <button class="tab" data-tab="evidence">{{ icon('layers') }} Evidence <b>{{ iocs|length }}</b></button>
+      <button class="tab" data-tab="response">{{ icon('shield') }} Response <b>{{ actions|length }}</b></button>
+      <button class="tab" data-tab="report">{{ icon('file') }} Report</button>
+    </div>
+
+    <section class="tab-panel on" data-panel="overview">
+      <div class="panel">
+        <div class="panel-head"><div><h2>Analyst narrative</h2><span class="panel-sub">Generated from correlated evidence</span></div><span class="chip subtle">{{ incident.model }}</span></div>
+        <p class="narrative">{{ incident.narrative }}</p>
+        {% if incident.injection_hits %}
+        <div class="notice danger"><b>Prompt injection blocked.</b> Untrusted log content tried to influence the analyst:
+          <div class="chips">{% for hit in incident.injection_hits %}<span class="chip">{{ hit }}</span>{% endfor %}</div>
+        </div>
+        {% endif %}
+        <div class="chips rule-chips">{% for rule in incident.alerts %}<a class="chip" href="/api/rules">{{ rule }}</a>{% endfor %}</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h2>Observed attack path</h2><span class="panel-sub">Evidence-backed stages, not guesses</span></div><span class="panel-sub">{{ attack_path|length }} stage(s)</span></div>
+        {% if attack_path %}
+        <div class="attack-path">
+          {% for step in attack_path %}
+          <div class="attack-step">
+            <span class="attack-index">{{ loop.index }}</span>
+            <div class="attack-body">
+              <span class="attack-stage">{{ step.stage }}</span>
+              <b>{{ step.technique }}</b>
+              <p>{{ step.detail }}</p>
+              {% if step.evidence %}<small>{{ icon('terminal') }} {{ step.evidence }}</small>{% endif %}
+            </div>
+          </div>
+          {% if not loop.last %}<div class="attack-arrow">{{ icon('arrow-down') }}</div>{% endif %}
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">No curated attack path for this rule set. Review the timeline and IOCs.</p>
+        {% endif %}
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><div><h2>MITRE ATT&amp;CK</h2><span class="panel-sub">{{ incident.mitre|length }} mapped</span></div></div>
+          <div class="mitre-list">
+            {% for hit in incident.mitre %}
+            <div class="mitre-row"><code>{{ hit.id }}</code><div><b>{{ hit.technique }}</b><small>{{ hit.tactic }}</small></div></div>
+            {% else %}<p class="muted small">No techniques mapped.</p>{% endfor %}
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h2>Recommended actions</h2><span class="panel-sub">Analyst next steps</span></div></div>
+          <ol class="actions-list">{% for step in incident.recommendations %}<li>{{ step }}</li>{% else %}<li>Review evidence and close the case.</li>{% endfor %}</ol>
+        </div>
+      </div>
+
+      {% if related %}
+      <div class="panel">
+        <div class="panel-head"><div><h2>Related incidents</h2><span class="panel-sub">Same device</span></div></div>
+        <div class="related-list">
+          {% for item in related %}
+          <a class="related-row" href="/incident/{{ item.id }}">{{ sev(item.severity) }}<span>{{ item.title }}</span><small class="mono">{{ item.id }}</small>{{ icon('arrow-right') }}</a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="tab-panel" data-panel="timeline">
+      <div class="panel">
+        <div class="panel-head"><div><h2>Event timeline</h2><span class="panel-sub">UTC · {{ incident.timeline|length }} entries</span></div><a class="link-sm" href="/trace">Agent trace {{ icon('arrow-right') }}</a></div>
+        <div class="timeline">
+          {% for entry in incident.timeline %}
+          <div class="tl-item">
+            <span class="tl-time mono">{{ entry.ts[11:19] }}</span>
+            <span class="tl-dot"></span>
+            <div class="tl-body"><p>{{ entry.description }}</p>{% if entry.event_id %}<a class="mono small" href="/api/trace">event #{{ entry.event_id }}</a>{% endif %}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Normalized events</h2><span class="panel-sub">Fields the engine acted on</span></div></div>
+        <div class="table-wrap">
+          <table class="table events-table">
+            <thead><tr><th>Time</th><th>Host</th><th>Kind</th><th>User</th><th>Process</th><th>Source IP</th><th>Path / command</th></tr></thead>
+            <tbody>
+            {% for event in events %}
+            <tr><td class="mono nowrap">{{ event.ts[11:19] }}</td><td>{{ event.host }}</td><td><span class="chip subtle">{{ event.kind }}</span></td><td>{{ event.user or '—' }}</td><td class="mono">{{ event.process or '—' }}</td><td class="mono">{{ event.src_ip or '—' }}</td><td class="mono truncate" title="{{ event.cmdline or event.path or '' }}">{{ event.cmdline or event.path or '—' }}</td></tr>
+            {% else %}<tr><td colspan="7" class="muted">No normalized events attached.</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="evidence">
+      <div class="panel">
+        <div class="panel-head"><div><h2>Indicators of compromise</h2><span class="panel-sub">Extracted from attached events</span></div><a class="link-sm" href="/api/incidents/{{ incident.id }}">JSON {{ icon('external') }}</a></div>
+        <div class="table-wrap">
+          <table class="table ioc-table">
+            <thead><tr><th>Type</th><th>Value</th><th>Seen</th><th>Confidence</th><th></th></tr></thead>
+            <tbody>
+            {% for ioc in iocs %}
+            <tr>
+              <td><span class="ioc-type">{{ ioc.type }}</span></td>
+              <td class="mono">{{ ioc.value }}</td>
+              <td>{{ ioc.count }}×</td>
+              <td><span class="confidence">{{ (ioc.confidence * 100)|round(0)|int }}%</span></td>
+              <td class="row-actions">
+                <button class="icon-btn tiny" data-copy="{{ ioc.value }}" title="Copy">{{ icon('copy') }}</button>
+                {% if ioc.type == 'ip' %}<button class="icon-btn tiny danger" data-block="{{ ioc.value }}" data-incident="{{ incident.id }}" title="Block at edge">{{ icon('shield') }}</button>{% endif %}
+              </td>
+            </tr>
+            {% else %}<tr><td colspan="5" class="muted">No indicators extracted.</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Evidence handling</h2><span class="panel-sub">Chain of custody</span></div></div>
+        <div class="evidence-grid">
+          <div><span>Bundle</span><b>HTML · MD · JSON</b><small>SHA-256 integrity hash</small></div>
+          <div><span>Forensics</span><b>On demand</b><small>Written to evidence/</small></div>
+          <div><span>Retention</span><b>Workspace</b><small>Delete with reset</small></div>
+        </div>
+        <a class="btn btn-ghost" href="/incident/{{ incident.id }}/report.json">{{ icon('download') }} Export evidence bundle</a>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="response">
+      <div class="panel">
+        <div class="panel-head"><div><h2>Response playbooks</h2><span class="panel-sub">Human-confirmed, fully audited</span></div><span class="pill warn">endpoint controls simulated</span></div>
+        <div class="playbook-grid">
+          {% for key, book in playbooks.items() %}
+          <div class="playbook">
+            <div class="playbook-head"><span class="playbook-icon">{{ icon('shield') if key == 'contain' else icon('zap') if key == 'eradicate' else icon('refresh') }}</span><div><b>{{ book.label }}</b><small>{{ book.description }}</small></div></div>
+            <ul>{% for step in book.steps %}<li>{{ step }}</li>{% endfor %}</ul>
+            <button class="btn btn-ghost btn-sm" data-playbook="{{ key }}" data-incident="{{ incident.id }}">Run {{ book.label|lower }}</button>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><div><h2>Direct action</h2><span class="panel-sub">Allow-listed only</span></div></div>
+          <form class="stack" data-response-form data-incident="{{ incident.id }}" data-action="block_ip">
+            <label class="field"><span>Block source IP</span><input name="target" placeholder="203.0.113.9" value="{{ iocs|selectattr('type','equalto','ip')|map(attribute='value')|first|default('') }}"></label>
+            <button class="btn btn-danger btn-sm" type="submit">{{ icon('shield') }} Block at edge</button>
+          </form>
+          <div class="divider"></div>
+          <form class="stack" data-response-form data-incident="{{ incident.id }}" data-action="assign">
+            <label class="field"><span>Assign case</span><input name="target" value="{{ incident.assignee if incident.assignee != 'unassigned' else '' }}" placeholder="Analyst name"></label>
+            <button class="btn btn-ghost btn-sm" type="submit">{{ icon('user') }} Assign</button>
+          </form>
+          <div class="divider"></div>
+          <form class="stack" data-response-form data-incident="{{ incident.id }}" data-action="set_status">
+            <label class="field"><span>Case status</span>
+              <select name="target">
+                {% for value in ['new','investigating','contained','eradicated','resolved','false_positive'] %}
+                <option value="{{ value }}" {{ 'selected' if incident.status == value }}>{{ value|replace('_',' ')|title }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button class="btn btn-ghost btn-sm" type="submit">{{ icon('check') }} Update status</button>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h2>Response history</h2><span class="panel-sub">{{ actions|length }} action(s)</span></div></div>
+          <div class="action-list">
+            {% for action in actions %}
+            <div class="action-item">
+              <span class="action-dot"></span>
+              <div><b>{{ action.action|replace('_',' ') }}</b><p>{{ action.target }}</p><small>{{ action.actor }} · {{ action.created_at|ago }} · {{ action.result }}</small></div>
+            </div>
+            {% else %}<p class="muted small">No response actions yet.</p>{% endfor %}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="report">
+      <div class="panel report-preview">
+        <div class="report-preview-head">
+          <div class="brand-mark small">
+            <svg viewBox="0 0 40 40" fill="none"><path d="M20 2.8 36.4 11v18L20 37.2 3.6 29V11L20 2.8Z" stroke="currentColor" stroke-width="1.4" opacity=".38"/><path d="M9.5 20c2.7-5.3 6.2-8 10.5-8s7.8 2.7 10.5 8c-2.7 5.3-6.2 8-10.5 8S12.2 25.3 9.5 20Z" stroke="currentColor" stroke-width="2.2"/><circle cx="20" cy="20" r="3.1" fill="currentColor"/></svg>
+          </div>
+          <div><span class="eyebrow"><i></i> Incident report</span><h2>{{ incident.id }}</h2><p>{{ incident.title }}</p></div>
+          <span class="sev sev-{{ incident.severity }}">{{ incident.severity }}</span>
+        </div>
+        <div class="report-preview-body">
+          <div><span>Executive summary</span><p>{{ incident.narrative[:260] }}{% if incident.narrative|length > 260 %}…{% endif %}</p></div>
+          <div class="report-stats"><div><b>{{ attack_path|length }}</b><small>attack stages</small></div><div><b>{{ iocs|length }}</b><small>indicators</small></div><div><b>{{ actions|length }}</b><small>response actions</small></div></div>
+        </div>
+        <div class="report-actions">
+          <a class="btn btn-primary" href="/incident/{{ incident.id }}/report.html?download=1">{{ icon('download') }} Download HTML</a>
+          <a class="btn btn-ghost" href="/incident/{{ incident.id }}/report.md">{{ icon('file') }} Markdown</a>
+          <a class="btn btn-ghost" href="/incident/{{ incident.id }}/report.json">{{ icon('database') }} JSON</a>
+          <a class="btn btn-ghost" href="/incident/{{ incident.id }}/report.html" target="_blank">{{ icon('external') }} Print / PDF</a>
+        </div>
+      </div>
+    </section>
   </div>
-  <p style="margin:0">{{ incident.narrative }}</p>
-</div>
 
-{% if incident.injection_hits %}
-<div class="notice mb">
-  <strong>Prompt-injection attempts were found inside the log data.</strong>
-  They were quarantined and did not influence the verdict:
-  <span class="chips" style="margin-top:8px">
-    {% for hit in incident.injection_hits %}<span class="chip">{{ hit }}</span>{% endfor %}
-  </span>
-</div>
-{% endif %}
-
-<div class="grid-2">
-  <section class="panel">
-    <div class="panel-head"><h2>Timeline</h2><span class="sub">{{ incident.timeline|length }} events</span></div>
-    <ol class="timeline">
-      {% for t in incident.timeline %}
-      <li>
-        <span class="t">{{ t.ts[11:19] }}</span>
-        <span class="desc">{{ t.description }}{% if t.event_id %}<span class="eid">event #{{ t.event_id }}</span>{% endif %}</span>
-      </li>
-      {% endfor %}
-    </ol>
-  </section>
-
-  <section>
+  <aside class="incident-side">
     <div class="panel">
-      <div class="panel-head"><h2>MITRE ATT&amp;CK</h2><span class="sub">{{ incident.mitre|length }} mapped</span></div>
-      {% if incident.mitre %}
-      <ul class="clean">
-        {% for m in incident.mitre %}
-        <li><code>{{ m.id }}</code> <span class="t-dim">{{ m.tactic }}</span> — {{ m.technique }}</li>
-        {% endfor %}
-      </ul>
+      <div class="panel-head"><div><h2>Affected device</h2><span class="panel-sub">MAC-anchored identity</span></div></div>
+      {% if device %}
+      <div class="device-hero">
+        <span class="device-avatar">{{ device.initials }}</span>
+        <div><b>{{ device.hostname }}</b><small>{{ device.os }}</small></div>
+        {{ status(device.status) }}
+      </div>
+      <div class="kv">
+        <div><span>MAC</span><b class="mono">{{ device.mac }}</b></div>
+        <div><span>IP</span><b class="mono">{{ device.ip }}</b></div>
+        <div><span>Vendor</span><b>{{ device.vendor }}</b></div>
+        <div><span>Zone</span><b>{{ device.route.zone }} · VLAN {{ device.route.vlan }}</b></div>
+        <div><span>Connectivity</span><b>{{ device.connectivity }}</b></div>
+        <div><span>Risk</span><b>{{ risk(device.risk) }}</b></div>
+      </div>
+      <a class="btn btn-ghost btn-block" href="/devices/{{ device.id }}">{{ icon('devices') }} Open device</a>
       {% else %}
-      <p class="sub">No technique mapped.</p>
+      <p class="muted small">No enrolled device matches <span class="mono">{{ incident.entity }}</span>. <a href="/devices">Enrol one</a> to enable containment.</p>
       {% endif %}
     </div>
 
     <div class="panel">
-      <div class="panel-head"><h2>Recommended actions</h2></div>
-      <ol class="actions">
-        {% for step in incident.recommendations %}<li>{{ step }}</li>{% endfor %}
-      </ol>
+      <div class="panel-head"><div><h2>Case details</h2></div></div>
+      <div class="kv">
+        <div><span>Status</span><b>{{ status(incident.status) }}</b></div>
+        <div><span>Assignee</span><b>{{ incident.assignee|title }}</b></div>
+        <div><span>Detected</span><b>{{ incident.created_at|shortdt }}</b></div>
+        <div><span>Rules</span><b>{{ incident.alerts|join(', ') }}</b></div>
+        <div><span>Injection hits</span><b>{{ incident.injection_hits|length }}</b></div>
+        <div><span>Report</span><b><a href="/incident/{{ incident.id }}/report.html">HTML</a> · <a href="/incident/{{ incident.id }}/report.json">JSON</a></b></div>
+      </div>
     </div>
-  </section>
+
+    <div class="panel">
+      <div class="panel-head"><div><h2>Quick actions</h2></div></div>
+      <div class="quick-actions">
+        <button class="quick-action" data-copy="{{ incident.id }}">{{ icon('copy') }} Copy case ID</button>
+        <a class="quick-action" href="/assistant">{{ icon('spark') }} Ask Copilot</a>
+        <a class="quick-action" href="/trace">{{ icon('activity') }} View agent trace</a>
+        <a class="quick-action" href="/api/incidents/{{ incident.id }}">{{ icon('external') }} Open JSON</a>
+      </div>
+    </div>
+  </aside>
 </div>
 {% endblock %}

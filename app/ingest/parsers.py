@@ -94,6 +94,7 @@ def parse_auditd(line: str, *, host: str = "linux-lab") -> dict[str, Any]:
         "dst_ip": None,
         "dst_port": _int(kv.get("port")),
         "cmdline": None,
+        "mac": kv.get("mac"),
         "raw": {"type": rec_type, **kv},
     }
 
@@ -116,6 +117,7 @@ def parse_auditd_json(obj: dict[str, Any], *, host: str = "linux-lab") -> dict[s
         "dst_ip": None,
         "dst_port": _int(obj.get("port")),
         "cmdline": obj.get("cmdline"),
+        "mac": obj.get("mac"),
         "raw": obj,
     }
 
@@ -146,6 +148,7 @@ def parse_cowrie(obj: dict[str, Any] | str) -> dict[str, Any]:
         "dst_port": _int(obj.get("dst_port")),
         "cmdline": obj.get("input"),
         "path": obj.get("url") or obj.get("outfile"),
+        "mac": obj.get("mac"),
         "raw": obj,
     }
 
@@ -168,6 +171,7 @@ def parse_sysmon(obj: dict[str, Any]) -> dict[str, Any]:
         "dst_port": _int(obj.get("DestinationPort")),
         "path": obj.get("TargetFilename"),
         "cmdline": obj.get("CommandLine"),
+        "mac": obj.get("MACAddress") or obj.get("MacAddress") or obj.get("SourceMac"),
         "raw": {**obj, "EventID": event_id},
     }
 

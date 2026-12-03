@@ -1,61 +1,54 @@
 {% extends "base.html" %}
-{% block title %}Health · SOC-in-a-Box{% endblock %}
+{% from "macros.html" import icon %}
+{% block title %}Health{% endblock %}
+{% block crumb %}Health{% endblock %}
 {% block content %}
-<section class="hero">
+<div class="page-head">
   <div>
-    <div class="eyebrow">Self-check</div>
-    <h1>System <span class="grad">health</span></h1>
-    <p class="sub">The same checks as <code>python -m app.cli doctor</code>, run inside the app.</p>
+    <span class="eyebrow"><i></i> Self-check</span>
+    <h1>System health</h1>
+    <p class="page-sub">The same checks as <code>python -m app.cli doctor</code>, rendered inside the console.</p>
   </div>
-  <div class="hero-actions">
-    <span class="sev {{ 'sev-low' if health.ok else 'sev-critical' }}">{{ 'healthy' if health.ok else 'attention' }}</span>
-  </div>
-</section>
-
-<div class="kpis">
-  <div class="kpi">
-    <div class="kpi-label">Python</div>
-    <div class="kpi-value" style="font-size:22px">{{ health.python }}</div>
-    <div class="kpi-foot">{{ health.platform }}</div>
-  </div>
-  <div class="kpi">
-    <div class="kpi-label">Model backend</div>
-    <div class="kpi-value" style="font-size:22px">{{ llm.backend }}</div>
-    <div class="kpi-foot"><code>{{ llm.model }}</code></div>
-  </div>
-  <div class="kpi">
-    <div class="kpi-label">Events / alerts</div>
-    <div class="kpi-value" style="font-size:22px">{{ counts.events }} / {{ counts.alerts }}</div>
-    <div class="kpi-foot">{{ counts.incidents }} incidents</div>
-  </div>
-  <div class="kpi">
-    <div class="kpi-label">Evidence log</div>
-    <div class="kpi-value" style="font-size:22px">{{ (health.trace_size / 1024) | round(1) }} KB</div>
-    <div class="kpi-foot">{{ counts.trace }} steps</div>
+  <div class="page-actions">
+    <span class="pill {{ 'ok' if report.ok else 'danger' }}"><i></i>{{ 'all critical checks pass' if report.ok else 'attention needed' }}</span>
+    <a class="btn btn-ghost" href="/api/health">{{ icon('database') }} Health JSON</a>
   </div>
 </div>
 
-<div class="panel">
-  <div class="panel-head"><h2>Checks</h2><span class="sub">critical checks decide the verdict</span></div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Check</th><th>Result</th><th>Detail</th></tr></thead>
-      <tbody>
-        {% for c in health.checks %}
-        <tr>
-          <td>{{ c.name }}</td>
-          <td><span class="sev {{ 'sev-low' if c.ok else 'sev-critical' }}">{{ 'ok' if c.ok else 'fail' }}</span></td>
-          <td class="t-mono t-dim">{{ c.detail }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <p class="sub" style="margin:14px 0 0">
-    Model backend detail:
-    {% if llm.backend == 'ollama' %}Ollama answered at <code>{{ llm.ollama_url }}</code>{% if llm.models %} with {{ llm.models|join(', ') }}{% endif %}.
-    {% elif llm.backend == 'openai' %}Using an OpenAI-compatible endpoint.
-    {% else %}No model is running, so triage uses deterministic rules. Detection and correlation are unchanged; start Ollama or set <code>OPENAI_API_KEY</code> to switch.{% endif %}
-  </p>
+<div class="grid-12">
+  <section class="panel span-7">
+    <div class="panel-head"><div><h2>Checks</h2><span class="panel-sub">{{ report.checks|length }} total · critical items must pass</span></div></div>
+    <div class="check-list">
+      {% for check in report.checks %}
+      <div class="check-row {{ 'ok' if check.ok else 'fail' }}">
+        <span class="check-icon">{{ icon('check') if check.ok else icon('x') }}</span>
+        <div><b>{{ check.name }}</b><small>{{ check.detail }}</small></div>
+        <span class="chip subtle">{{ 'critical' if check.critical else 'informational' }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel span-5">
+    <div class="panel-head"><div><h2>Runtime</h2><span class="panel-sub">Read-only</span></div></div>
+    <div class="kv">
+      <div><span>Python</span><b class="mono">{{ report.python }}</b></div>
+      <div><span>Platform</span><b class="small-value">{{ report.platform }}</b></div>
+      <div><span>Uptime</span><b>{{ (uptime / 60)|round(0)|int }} minutes</b></div>
+      <div><span>Trace file</span><b class="mono small-value">{{ report.trace_file }}</b></div>
+      <div><span>Trace size</span><b>{{ (report.trace_size / 1024)|round(1) }} KB</b></div>
+      <div><span>Version</span><b>{{ version }}</b></div>
+    </div>
+    <div class="divider"></div>
+    <div class="panel-sub-head"><span>CLI equivalents</span></div>
+    <div class="code-block">
+      <div><span>Doctor</span><code>python -m app.cli doctor</code></div>
+      <div><span>Seed</span><code>python -m app.cli seed</code></div>
+      <div><span>Run</span><code>python -m app.cli run</code></div>
+      <div><span>Audit</span><code>python -m app.cli audit</code></div>
+      <div><span>Serve</span><code>python -m app.cli serve</code></div>
+    </div>
+    <div class="notice"><b>No model?</b> Deterministic rules still triage every incident. Connect Ollama or a provider key for narrative analysis.</div>
+  </section>
 </div>
 {% endblock %}

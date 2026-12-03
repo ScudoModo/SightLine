@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Security audit{% endblock %}
+{% block crumb %}Security audit{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow"><i></i> Code security review</span>
+    <h1>Security audit</h1>
+    <p class="page-sub">Six agents review the repository end to end: secrets, unsafe code, web hardening, dependencies, supply chain and authentication. Offline and deterministic.</p>
+  </div>
+  <div class="page-actions">
+    {% if audit_files %}<a class="btn btn-ghost" href="/reports/security-audit.md">{{ icon('download') }} Markdown</a>{% endif %}
+    <button class="btn btn-primary" type="button" data-audit-run>{{ icon('play') }} Run audit</button>
+  </div>
+</div>
+
+{% if latest %}
+<div class="audit-hero">
+  <div class="audit-score grade-{{ latest.grade|lower }}">
+    <div class="score-ring" style="--pct: {{ latest.score }}">
+      <div><b>{{ latest.score }}</b><small>/100</small></div>
+    </div>
+    <div class="score-grade">Grade <b>{{ latest.grade }}</b></div>
+  </div>
+  <div class="audit-summary">
+    <span class="eyebrow"><i></i> Latest run</span>
+    <h2>{{ latest.summary }}</h2>
+    <p>Run {{ latest.created_at|shortdt }} by {{ latest.actor }}. Findings are weighted by severity; the score starts at 100.</p>
+    <div class="chips">
+      <span class="chip">{{ latest.findings|length }} findings</span>
+      <span class="chip">{{ latest.findings|selectattr('severity','equalto','critical')|list|length }} critical</span>
+      <span class="chip">{{ latest.findings|selectattr('severity','equalto','high')|list|length }} high</span>
+      <span class="chip">{{ latest.findings|selectattr('severity','equalto','medium')|list|length }} medium</span>
+    </div>
+  </div>
+  <div class="audit-agents">
+    {% for agent in latest.agents %}
+    <div class="audit-agent {{ 'clean' if not agent.total else 'warn' if agent.high else '' }}">
+      <span>{{ icon('shield-check') if not agent.total else icon('alert') }}</span>
+      <div><b>{{ agent.name }}</b><small>{{ agent.total }} finding(s) · {{ agent.high }} high</small></div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>Findings</h2><span class="panel-sub">Evidence and remediation, not a bare score</span></div><span class="panel-sub">{{ latest.findings|length }} total</span></div>
+  {% if latest.findings %}
+  <div class="finding-list">
+    {% for finding in latest.findings %}
+    <details class="finding" {{ 'open' if loop.first }}>
+      <summary>
+        <span class="sev sev-{{ finding.severity }}"><i></i>{{ finding.severity }}</span>
+        <b>{{ finding.title }}</b>
+        <span class="chip subtle">{{ finding.agent }}</span>
+        {% if finding.file %}<span class="mono finding-loc">{{ finding.file }}{% if finding.line %}:{{ finding.line }}{% endif %}</span>{% endif %}
+        {{ icon('chevron', 'finding-chev') }}
+      </summary>
+      <div class="finding-body">
+        <p>{{ finding.detail }}</p>
+        <div class="finding-fix"><b>Remediation</b><p>{{ finding.remediation or 'Review the control and add a regression test.' }}</p></div>
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><div class="empty-icon">{{ icon('shield-check') }}</div><h3>No findings</h3><p>The six agents found nothing to report. Keep the controls covered by tests.</p></div>
+  {% endif %}
+</section>
+{% else %}
+<div class="panel">
+  <div class="empty">
+    <div class="empty-icon">{{ icon('lock') }}</div>
+    <h3>No audit has run yet</h3>
+    <p>Run the six review agents to score the codebase and produce a downloadable report.</p>
+    <button class="btn btn-primary" data-audit-run>{{ icon('play') }} Run first audit</button>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-12">
+  <section class="panel span-6">
+    <div class="panel-head"><div><h2>What each agent checks</h2><span class="panel-sub">Start to finish</span></div></div>
+    <div class="agent-grid">
+      <div><span>{{ icon('key') }}</span><div><b>Secrets</b><small>Cloud keys, tokens, private keys and generic credentials in source.</small></div></div>
+      <div><span>{{ icon('terminal') }}</span><div><b>Code</b><small>eval/exec, shell=True, pickle, unsafe YAML and template injection.</small></div></div>
+      <div><span>{{ icon('globe') }}</span><div><b>Web</b><small>CSP, frame and sniffing headers, compression and cookie policy.</small></div></div>
+      <div><span>{{ icon('database') }}</span><div><b>Dependencies</b><small>Pinned versions and the pip-audit follow-up.</small></div></div>
+      <div><span>{{ icon('layers') }}</span><div><b>Supply chain</b><small>CI permissions, action pinning, container user, licence and policy files.</small></div></div>
+      <div><span>{{ icon('lock') }}</span><div><b>Auth</b><small>HttpOnly, SameSite, expiry, single-use tokens and rate limits.</small></div></div>
+    </div>
+  </section>
+  <section class="panel span-6">
+    <div class="panel-head"><div><h2>Report outputs</h2><span class="panel-sub">reports/security-audit.*</span></div></div>
+    <div class="report-format">
+      <div><span class="format-icon">{{ icon('file') }}</span><div><b>Markdown</b><small>Readable review with remediation</small></div>{% if audit_files %}<a class="icon-btn tiny" href="/reports/security-audit.md">{{ icon('download') }}</a>{% endif %}</div>
+      <div><span class="format-icon">{{ icon('database') }}</span><div><b>JSON</b><small>Full run record with every finding</small></div>{% if audit_files %}<a class="icon-btn tiny" href="/reports/security-audit.json">{{ icon('download') }}</a>{% endif %}</div>
+      <div><span class="format-icon">{{ icon('terminal') }}</span><div><b>CLI</b><small><code>python -m app.cli audit</code> for CI</small></div></div>
+    </div>
+    <div class="notice"><b>Scope.</b> This is a static, defensive review of this repository. It is not a penetration test and does not scan remote hosts.</div>
+  </section>
+</div>
+{% endblock %}

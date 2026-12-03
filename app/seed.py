@@ -23,6 +23,9 @@ START = datetime(2026, 11, 30, 10, 0, 0, tzinfo=timezone.utc)
 ATTACKER_SSH = "10.0.0.66"
 ATTACKER_SCAN = "10.0.0.77"
 ADMIN_IP = "10.0.0.10"
+LINUX_MAC = "00:50:56:3C:7B:11"
+WINDOWS_MAC = "00:50:56:9A:1D:42"
+HONEYPOT_MAC = "08:00:27:AA:31:07"
 
 
 def _ts(delta_seconds: int) -> str:
@@ -33,7 +36,7 @@ def _auditd(ts: str, rec_type: str, res: str, user: str, addr: str) -> str:
     return (
         f'type={rec_type} msg=audit({ts}): pid=2314 uid=0 auid=0 '
         f'acct="{user}" exe="/usr/sbin/sshd" addr={addr} res={res} '
-        f'hostname=linux-lab key="sshd"'
+        f'mac={LINUX_MAC} hostname=linux-lab key="sshd"'
     )
 
 
@@ -42,6 +45,7 @@ def _cowrie(delta: int, eventid: str, **extra) -> str:
         "eventid": eventid,
         "timestamp": _ts(delta),
         "sensor": "honeypot-01",
+        "mac": HONEYPOT_MAC,
         "src_ip": extra.pop("src_ip", ATTACKER_SCAN),
         "dst_port": extra.pop("dst_port", 22),
         **extra,
@@ -50,7 +54,8 @@ def _cowrie(delta: int, eventid: str, **extra) -> str:
 
 
 def _sysmon(delta: int, event_id: int, **fields) -> str:
-    payload = {"EventID": event_id, "UtcTime": _ts(delta), "Computer": "WIN-DESK", **fields}
+    payload = {"EventID": event_id, "UtcTime": _ts(delta), "Computer": "WIN-DESK",
+               "MacAddress": WINDOWS_MAC, **fields}
     return json.dumps(payload)
 
 
@@ -106,6 +111,9 @@ def main() -> int:
     target = FIXTURE_DIR / "events.jsonl"
     lines = build_lines()
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    from .devices import seed_devices
+
+    seed_devices()
     print(f"wrote {len(lines)} events to {target}")
     return 0
 

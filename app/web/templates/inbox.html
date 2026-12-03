@@ -1,0 +1,27 @@
+{% extends "auth_base.html" %}
+{% block title %}Dev mailbox{% endblock %}
+{% block content %}
+<div class="auth-head">
+  <span class="eyebrow"><i></i> Local development</span>
+  <h2>Dev mailbox</h2>
+  <p>SMTP is not configured. These are the most recent sign-in messages. Never expose this page on a public host.</p>
+</div>
+
+{% if not messages %}
+<div class="empty small"><h3>No messages yet</h3><p>Request a sign-in from the login page.</p></div>
+{% else %}
+<div class="inbox">
+  {% for message in messages %}
+  <article class="inbox-item">
+    <div class="inbox-top"><span>{{ message.email }}</span><time>{{ message.created_at[11:19] }}</time></div>
+    <h3>{{ message.subject }}</h3>
+    {% if message.code %}<div class="inbox-code">{{ message.code }}</div>{% endif %}
+    {% if message.link %}<a class="btn btn-ghost btn-sm" href="{{ message.link }}">Open magic link</a>{% endif %}
+    <small>{{ 'sent' if message.sent else 'not sent · local only' }}</small>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+
+<a class="btn btn-ghost btn-block" href="/login">Back to sign in</a>
+{% endblock %}

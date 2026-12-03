@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Help{% endblock %}
+{% block crumb %}Help centre{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow"><i></i> Product documentation</span>
+    <h1>Help centre</h1>
+    <p class="page-sub">Install, detection, models, devices, response, reports and troubleshooting — written for this build.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/api/health">{{ icon('activity') }} System status</a>
+    <a class="btn btn-primary" href="/assistant">{{ icon('spark') }} Ask Copilot</a>
+  </div>
+</div>
+
+<div class="help-layout">
+  <aside class="help-nav">
+    <form class="filter-search" method="get" action="/help">{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="Search the docs…"></form>
+    <div class="help-topics">
+      {% for item in topics %}
+      <a class="help-topic {{ 'on' if topic and topic.slug == item.slug }}" href="/help/{{ item.slug }}">
+        <b>{{ item.title }}</b><small>{{ item.summary }}</small>
+      </a>
+      {% else %}
+      <p class="muted small">No topic matches “{{ q }}”. Try a broader term.</p>
+      {% endfor %}
+    </div>
+    <div class="panel help-callout">
+      <span class="copilot-mark">{{ icon('spark') }}</span>
+      <b>Ask the copilot</b>
+      <p>It searches the workspace and these topics, and answers with links.</p>
+      <a class="btn btn-ghost btn-sm" href="/assistant">Open Copilot</a>
+    </div>
+  </aside>
+
+  <article class="panel help-body">
+    {% if topic %}
+    <div class="help-article-head">
+      <span class="eyebrow"><i></i> {{ topic.tags|join(' · ') }}</span>
+      <h2>{{ topic.title }}</h2>
+      <p>{{ topic.summary }}</p>
+    </div>
+    <div class="prose">{{ topic.body|md }}</div>
+    <div class="help-foot">
+      <a class="btn btn-ghost btn-sm" href="/help">{{ icon('arrow-right', 'flip') }} All topics</a>
+      <a class="btn btn-ghost btn-sm" href="/assistant?q={{ topic.title|urlencode }}">{{ icon('spark') }} Ask about this</a>
+    </div>
+    {% else %}
+    <div class="help-article-head">
+      <span class="eyebrow"><i></i> Start here</span>
+      <h2>{{ 'Search results' if q else 'Sightline documentation' }}</h2>
+      <p>{{ topics|length }} topic(s). Every page is also available to the copilot through read-only search.</p>
+    </div>
+    <div class="help-cards">
+      {% for item in topics %}
+      <a class="help-card" href="/help/{{ item.slug }}">
+        <span class="help-card-icon">{{ icon('file') }}</span>
+        <b>{{ item.title }}</b>
+        <p>{{ item.summary }}</p>
+        <span class="link-sm">Read topic {{ icon('arrow-right') }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </article>
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "auth_base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="auth-head">
+  <span class="eyebrow"><i></i> Passwordless access</span>
+  <h2>Sign in to Sightline</h2>
+  <p>Enter your work email. We’ll send a single-use link and a six-digit code. New emails create an account automatically.</p>
+</div>
+
+{% if error %}<div class="notice danger"><b>Could not sign in.</b> {{ error }}</div>{% endif %}
+
+<form class="auth-form" method="post" action="/auth/request">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label class="field">
+    <span>Work email</span>
+    <div class="input-icon">
+      <svg class="icon"><use href="#i-mail"></use></svg>
+      <input type="email" name="email" placeholder="you@company.com" autocomplete="email" required autofocus>
+    </div>
+  </label>
+  <button class="btn btn-primary btn-block" type="submit">Send sign-in link {{ '<svg class="icon"><use href="#i-arrow-right"></use></svg>'|safe }}</button>
+</form>
+
+<div class="auth-or"><span>How it works</span></div>
+<ol class="auth-steps">
+  <li><b>1</b><span>We email a magic link and a 6-digit code.</span></li>
+  <li><b>2</b><span>Click the link, or enter the code on the next screen.</span></li>
+  <li><b>3</b><span>You land in the console. No password to rotate.</span></li>
+</ol>
+
+{% if dev_mailbox %}
+<div class="notice">
+  <b>Local development mode.</b> SMTP is not configured, so the sign-in code is shown on the next screen and in the
+  <a href="/dev/inbox">dev mailbox</a>. Disable with <code>SIGHTLINE_DEV_MAILBOX=off</code>.
+</div>
+{% endif %}
+{% endblock %}

@@ -1,3 +1,3 @@
-"""SOC-in-a-Box: AI-agent incident triage for a controlled lab."""
+"""Sightline: XDR detection, triage, response and reporting in one console."""
 
-__version__ = "0.2.0"
+__version__ = "1.0.0"

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, sev, status %}
+{% block title %}Reports{% endblock %}
+{% block crumb %}Reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow"><i></i> Evidence &amp; exports</span>
+    <h1>Reports</h1>
+    <p class="page-sub">Self-contained incident bundles with an integrity hash. HTML prints to PDF from any browser; Markdown and JSON are ready for a case management system.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/api/export/incidents.csv">{{ icon('download') }} Incidents CSV</a>
+    <a class="btn btn-ghost" href="/api/export/devices.csv">{{ icon('download') }} Devices CSV</a>
+  </div>
+</div>
+
+<div class="grid-12">
+  <section class="panel span-7">
+    <div class="panel-head"><div><h2>Generated bundles</h2><span class="panel-sub">{{ generated|length }} on disk · reports/</span></div><span class="panel-sub">SHA-256 sealed</span></div>
+    {% if generated %}
+    <div class="report-list">
+      {% for report in generated %}
+      <div class="report-row">
+        <span class="report-icon">{{ icon('file') }}</span>
+        <div class="report-main">
+          <b class="mono">{{ report.id }}</b>
+          <small>{{ (report.size / 1024)|round(1) }} KB · generated {{ report.modified|ago }}</small>
+        </div>
+        <div class="report-links">
+          <a class="btn btn-ghost btn-sm" href="/incident/{{ report.id }}/report.html" target="_blank">{{ icon('eye') }} Open</a>
+          <a class="btn btn-ghost btn-sm" href="/incident/{{ report.id }}/report.html?download=1">{{ icon('download') }} HTML</a>
+          <a class="icon-btn tiny" href="/incident/{{ report.id }}/report.md" title="Markdown">{{ icon('file') }}</a>
+          <a class="icon-btn tiny" href="/incident/{{ report.id }}/report.json" title="JSON">{{ icon('database') }}</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty"><div class="empty-icon">{{ icon('file') }}</div><h3>No report bundles yet</h3><p>Run detection, then open any incident and choose Download report.</p><a class="btn btn-primary" href="/incidents">Open incidents</a></div>
+    {% endif %}
+  </section>
+
+  <section class="panel span-5">
+    <div class="panel-head"><div><h2>Security audit</h2><span class="panel-sub">Six review agents</span></div><a class="link-sm" href="/security">Open {{ icon('arrow-right') }}</a></div>
+    <div class="report-format">
+      <div><span class="format-icon">{{ icon('lock') }}</span><div><b>security-audit.md</b><small>Findings, severity and remediation</small></div>{% if audit_files %}<a class="icon-btn tiny" href="/reports/security-audit.md">{{ icon('download') }}</a>{% endif %}</div>
+      <div><span class="format-icon">{{ icon('database') }}</span><div><b>security-audit.json</b><small>Machine-readable run record</small></div>{% if audit_files %}<a class="icon-btn tiny" href="/reports/security-audit.json">{{ icon('download') }}</a>{% endif %}</div>
+    </div>
+    <div class="divider"></div>
+    <div class="panel-sub-head"><span>Incident report formats</span></div>
+    <div class="report-format">
+      <div><span class="format-icon">{{ icon('globe') }}</span><div><b>HTML</b><small>Dark, print-friendly, self-contained</small></div></div>
+      <div><span class="format-icon">{{ icon('file') }}</span><div><b>Markdown</b><small>Ticket or wiki ready</small></div></div>
+      <div><span class="format-icon">{{ icon('database') }}</span><div><b>JSON</b><small>Incident, events, IOCs and actions</small></div></div>
+    </div>
+    <div class="notice"><b>Integrity.</b> Every bundle includes a SHA-256 hash over its content so a reviewer can confirm it was not altered after export.</div>
+  </section>
+
+  <section class="panel span-12">
+    <div class="panel-head"><div><h2>Incidents available for export</h2><span class="panel-sub">Generate on demand</span></div><a class="link-sm" href="/incidents">Full queue {{ icon('arrow-right') }}</a></div>
+    <div class="table-wrap">
+      <table class="table reports-table">
+        <thead><tr><th>Severity</th><th>Incident</th><th>Entity</th><th>Status</th><th>Detected</th><th>Report</th></tr></thead>
+        <tbody>
+        {% for incident in incidents %}
+        <tr>
+          <td>{{ sev(incident.severity) }}</td>
+          <td><a class="cell-title" href="/incident/{{ incident.id }}">{{ incident.title }}</a><span class="cell-sub mono">{{ incident.id }}</span></td>
+          <td class="mono">{{ incident.entity }}</td>
+          <td>{{ status(incident.status) }}</td>
+          <td class="muted nowrap">{{ incident.created_at|shortdt }}</td>
+          <td class="row-actions">
+            <a class="btn btn-ghost btn-sm" href="/incident/{{ incident.id }}/report.html?download=1">{{ icon('download') }} HTML</a>
+            <a class="icon-btn tiny" href="/incident/{{ incident.id }}/report.md" title="Markdown">{{ icon('file') }}</a>
+            <a class="icon-btn tiny" href="/incident/{{ incident.id }}/report.json" title="JSON">{{ icon('database') }}</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No incidents yet. Load the demo fixture from the overview.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

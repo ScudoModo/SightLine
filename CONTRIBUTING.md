@@ -1,14 +1,14 @@
 # Contributing
 
 Thanks for taking a look. This project values **reproducibility and honest
-claims** over feature count: a small, tested pipeline beats a broad, unverified
+claims** over feature count: a small, tested console beats a broad, unverified
 one.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/your-org/soc-in-a-box.git
-cd soc-in-a-box
+git clone https://github.com/your-org/sightline.git
+cd sightline
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 source .venv/bin/activate
@@ -17,22 +17,24 @@ python -m pytest
 ```
 
 No model, Node, Docker or cloud key is required. The test suite forces the
-deterministic backend through `tests/conftest.py`.
+deterministic backend and disables auth through `tests/conftest.py`.
 
 ## Before opening a PR
 
 ```bash
 python -m pytest                 # must stay green
-python -m app.cli eval            # precision/recall must not regress
-python -m app.cli doctor          # environment sanity
+python -m app.cli eval           # precision/recall must not regress
+python -m app.cli audit          # code-security score
+python -m app.cli doctor         # environment sanity
 ```
 
-If you change detection logic, add or update a test in `tests/test_detect.py`
-and keep the answer key independent — do not derive expected results from the
+If you change detection logic, add or update a test in `tests/test_engine.py`
+and keep the answer key independent: do not derive expected results from the
 engine.
 
-If you change the agent or guard layer, add a test that proves the failure mode
-is handled (invalid JSON, timeout, canary, injected instruction).
+If you change the agent, guard or provider layer, add a test that proves the
+failure mode is handled (invalid JSON, timeout, canary, injected instruction,
+missing key).
 
 ## Adding a detection rule
 
@@ -46,23 +48,25 @@ is handled (invalid JSON, timeout, canary, injected instruction).
 ## Adding a parser
 
 - Implement `parse_<source>(line: str) -> dict` in `app/ingest/parsers.py`.
-- Emit the same field names as the existing parsers (`ts`, `host`, `kind`, …).
+- Emit the same field names as the existing parsers (`ts`, `host`, `kind`, ...).
 - Add unit tests for timestamps, malformed lines and missing fields.
 - Update `docs/architecture.md#ingest`.
 
-## Adding a model backend
+## Adding a model provider
 
-- Implement `generate(system, prompt) -> LLMResult` in `app/agents/llm.py`.
-- Keep the analyst schema unchanged.
+- Add the provider spec in `app/config.py` (`label`, `kind`, `base`, `model`,
+  `key_env`, `hint`).
+- Add an adapter in `app/agents/llm.py` if the protocol is not OpenAI-compatible.
+- Include both `SIGHTLINE_*` and legacy environment names where applicable.
 - Add a test with a local fake server, following `tests/test_llm_backend.py`.
 - Never put secrets in prompts or trace payloads.
 
 ## Security-sensitive changes
 
-Guard, tool and prompt changes need a note in the PR explaining:
+Auth, guard, tool, response and prompt changes need a note in the PR explaining:
 
-- what untrusted input can reach the model,
-- what the model can do with it,
+- what untrusted input can reach the model or the action layer;
+- what the model or action can do with it;
 - which test proves the boundary holds.
 
 The 20-payload corpus in `tests/test_guard.py` is a floor, not a ceiling; add
@@ -72,21 +76,22 @@ payloads when you find a gap.
 
 - Python 3.10+, type hints on public functions, `from __future__ import annotations`.
 - No new runtime dependency without a strong reason; the install stays small.
-- Keep the UI dependency-free (one CSS file, no CDN, no build step).
+- Keep the UI dependency-free (one CSS file, one JS file, no CDN, no build step).
 - Prefer clear names to comments; comment only non-obvious trade-offs.
+- Keep `SIGHTLINE_*` as the canonical environment prefix.
 
 ## Evidence trace
 
-Build agents write to `evidence/trace.jsonl`. If you are extending the pipeline,
-add a trace row for any new stage so the dashboard remains a complete account of
-what happened. Use `python -m app.trace log ...` for build-time records.
+Agents write to `evidence/trace.jsonl`. If you extend the pipeline, add a trace
+row for any new stage so the console remains a complete account of what
+happened. Use `python -m app.trace log ...` for build-time records.
 
 ## Reporting bugs
 
 Use the issue template and include:
 
 - OS and Python version (`python -m app.cli doctor --json`),
-- backend (`deterministic`, `ollama`, `openai`),
+- backend (`deterministic`, `ollama`, or a provider name),
 - the command that failed and the full traceback,
 - whether the database was seeded from the fixture or real logs.
 

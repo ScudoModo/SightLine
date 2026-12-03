@@ -1,8 +1,22 @@
 services:
-  soc-in-a-box:
+  sightline:
     build: .
     ports:
       - "8000:8000"
     environment:
-      SOC_LLM: deterministic
+      SIGHTLINE_LLM: deterministic
+      SIGHTLINE_AUTH: ${SIGHTLINE_AUTH:-on}
+      SIGHTLINE_DEV_MAILBOX: "on"
+      SIGHTLINE_DEV_MAILBOX_PRIVATE: "on"
+      SIGHTLINE_PUBLIC_URL: http://127.0.0.1:8000
+      SIGHTLINE_COOKIE_SECURE: "off"
+    volumes:
+      - sightline-data:/app/data
+      - sightline-reports:/app/reports
+      - sightline-evidence:/app/evidence
     restart: unless-stopped
+
+volumes:
+  sightline-data:
+  sightline-reports:
+  sightline-evidence:

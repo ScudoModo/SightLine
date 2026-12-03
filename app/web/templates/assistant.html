@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% block title %}Copilot{% endblock %}
+{% block crumb %}Copilot{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow"><i></i> Read-only analyst assistant</span>
+    <h1>Sightline Copilot</h1>
+    <p class="page-sub">Ask about live incidents, devices, rules and ATT&amp;CK. The copilot can read the workspace; containment stays human-confirmed.</p>
+  </div>
+  <div class="page-actions">
+    <span class="pill {{ 'ok' if health.available else 'warn' }}"><i></i>{{ health.provider }} · {{ health.model }}</span>
+    <button class="btn btn-ghost" type="button" data-assistant-clear>{{ icon('trash') }} Clear chat</button>
+  </div>
+</div>
+
+<div class="assistant-layout">
+  <section class="panel chat-panel">
+    <div class="chat-head">
+      <div class="chat-identity"><span class="copilot-mark">{{ icon('spark') }}</span><div><b>Sightline Copilot</b><small>Grounded in this workspace · tools are read-only</small></div></div>
+      <span class="pill {{ 'ok' if health.available else 'warn' }}">{{ 'model live' if health.available else 'deterministic tools' }}</span>
+    </div>
+    <div id="chat-log" class="chat-log" aria-live="polite">
+      {% if not messages %}
+      <div class="chat-welcome">
+        <span class="copilot-mark lg">{{ icon('spark') }}</span>
+        <h2>What are we looking at?</h2>
+        <p>I can summarize the queue, walk an incident, check a device, explain a technique or regenerate a report. I will not execute containment from chat.</p>
+        <div class="suggestions">
+          {% for item in suggestions %}<button class="suggestion" data-suggest="{{ item }}">{{ icon('arrow-right') }} {{ item }}</button>{% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% for message in messages %}
+      <div class="msg {{ message.role }}">
+        <span class="msg-avatar">{{ icon('user') if message.role == 'user' else icon('spark') }}</span>
+        <div class="msg-body">
+          <div class="msg-meta"><b>{{ user.name if message.role == 'user' else 'Copilot' }}</b><time>{{ message.created_at|ago }}</time>{% if message.tools %}<span class="chip subtle">{{ message.tools|join(', ') }}</span>{% endif %}</div>
+          <div class="msg-text">{{ message.content|md }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <form id="chat-form" class="chat-form" data-assistant-form>
+      <textarea id="chat-input" name="message" rows="2" placeholder="Ask about an incident, device, technique or the product…" required></textarea>
+      <div class="chat-form-foot">
+        <span class="muted small">{{ icon('lock') }} Read-only tools · log text is treated as untrusted</span>
+        <button class="btn btn-primary" type="submit">{{ icon('arrow-up') }} Send</button>
+      </div>
+    </form>
+  </section>
+
+  <aside class="assistant-side">
+    <div class="panel">
+      <div class="panel-head"><div><h2>Try asking</h2><span class="panel-sub">Grounded prompts</span></div></div>
+      <div class="suggestions vertical">
+        {% for item in suggestions %}<button class="suggestion" data-suggest="{{ item }}">{{ icon('arrow-right') }} {{ item }}</button>{% endfor %}
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div><h2>Read-only tools</h2><span class="panel-sub">What I can reach</span></div></div>
+      <div class="tool-list">
+        <div><span>{{ icon('alert') }}</span><div><b>Search incidents</b><small>Filters, severity and case detail</small></div></div>
+        <div><span>{{ icon('devices') }}</span><div><b>Look up devices</b><small>MAC, owner, zone and risk</small></div></div>
+        <div><span>{{ icon('target') }}</span><div><b>MITRE lookup</b><small>Offline ATT&amp;CK subset</small></div></div>
+        <div><span>{{ icon('file') }}</span><div><b>Regenerate reports</b><small>HTML, Markdown and JSON</small></div></div>
+      </div>
+      <div class="notice"><b>No actions from chat.</b> Ask me to open the response panel instead — every containment step needs a human click.</div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div><h2>Help topics</h2><span class="panel-sub">Product documentation</span></div><a class="link-sm" href="/help">All {{ icon('arrow-right') }}</a></div>
+      <div class="help-mini">
+        {% for topic in topics %}<a href="/help/{{ topic.slug }}"><b>{{ topic.title }}</b><small>{{ topic.summary }}</small></a>{% endfor %}
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

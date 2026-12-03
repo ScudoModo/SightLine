@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+{% from "macros.html" import icon %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Sign in{% endblock %} · Sightline</title>
+  <meta name="theme-color" content="#070a11">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="auth-body">
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.2c0 4.5 3.1 8.6 7.5 9.8 4.4-1.2 7.5-5.3 7.5-9.8V6L12 3Z"/><path d="m8.5 12 2.3 2.3 4.7-4.6"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+</svg>
+<div class="auth">
+  <section class="auth-visual">
+    <a class="brand auth-brand" href="/">
+      <span class="brand-mark">
+        <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path d="M20 2.8 36.4 11v18L20 37.2 3.6 29V11L20 2.8Z" stroke="currentColor" stroke-width="1.4" opacity=".38"/>
+          <path d="M9.5 20c2.7-5.3 6.2-8 10.5-8s7.8 2.7 10.5 8c-2.7 5.3-6.2 8-10.5 8S12.2 25.3 9.5 20Z" stroke="currentColor" stroke-width="2.2"/>
+          <circle cx="20" cy="20" r="3.1" fill="currentColor"/>
+          <path d="M3.6 20h5.2M31.2 20h5.2" stroke="currentColor" stroke-width="2"/>
+        </svg>
+      </span>
+      <span class="brand-text"><b>SIGHTLINE</b><small>XDR PLATFORM</small></span>
+    </a>
+    <div class="auth-copy">
+      <span class="eyebrow"><i></i> Security operations, in one line of sight</span>
+      <h1>See the attack<br><span>before it spreads.</span></h1>
+      <p>Detection, investigation and response in one console. Local models or frontier APIs. Deterministic rules when the network is down.</p>
+      <ul class="auth-points">
+        <li>{{ icon('zap') }}<span><b>Signal, not noise.</b> Six detection rules, correlation and ATT&CK mapping.</span></li>
+        <li>{{ icon('eye') }}<span><b>Every step visible.</b> Agent trace, evidence and downloadable reports.</span></li>
+        <li>{{ icon('lock') }}<span><b>Passwordless by design.</b> Magic link, one-time code, hashed sessions.</span></li>
+      </ul>
+    </div>
+    <div class="auth-metric">
+      <div><b>48</b><small>events triaged</small></div>
+      <div><b>6</b><small>rules firing</small></div>
+      <div><b>&lt; 1s</b><small>deterministic pass</small></div>
+    </div>
+    <div class="auth-grid" aria-hidden="true"></div>
+  </section>
+  <section class="auth-panel">
+    <a class="brand auth-mobile-brand" href="/">
+      <span class="brand-mark">
+        <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path d="M20 2.8 36.4 11v18L20 37.2 3.6 29V11L20 2.8Z" stroke="currentColor" stroke-width="1.4" opacity=".38"/>
+          <path d="M9.5 20c2.7-5.3 6.2-8 10.5-8s7.8 2.7 10.5 8c-2.7 5.3-6.2 8-10.5 8S12.2 25.3 9.5 20Z" stroke="currentColor" stroke-width="2.2"/>
+          <circle cx="20" cy="20" r="3.1" fill="currentColor"/>
+          <path d="M3.6 20h5.2M31.2 20h5.2" stroke="currentColor" stroke-width="2"/>
+        </svg>
+      </span>
+      <span class="brand-text"><b>SIGHTLINE</b><small>XDR PLATFORM</small></span>
+    </a>
+    <div class="auth-card">
+      {% block content %}{% endblock %}
+      <div class="auth-legal">
+        <span>{{ icon('shield-check') }} Defensive use only</span>
+        <span>v{{ version }} · MIT</span>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

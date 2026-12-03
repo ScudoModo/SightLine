@@ -1,167 +1,176 @@
-# Configuration reference
+# Configuration
 
-All settings come from environment variables. A local `.env` file is loaded at
-import time; existing environment variables win. Copy `.env.example` to `.env`.
+Sightline reads environment variables first, then `.env`, then `.env.local`.
+Every value is optional; the defaults run a complete local demo. `SIGHTLINE_*`
+names are canonical, and the older `SOC_*` names are still accepted for paths,
+detection and the legacy Ollama/OpenAI settings.
 
-## Model
+Copy `.env.example` to `.env` to start.
 
-| Variable | Default | Values | Notes |
-|---|---|---|---|
-| `SOC_LLM` | `auto` | `auto`, `ollama`, `openai`, `deterministic` | `auto` probes Ollama, then OpenAI, then falls back |
-| `SOC_MODEL` | `qwen2.5:3b` | any Ollama model | `qwen2.5:3b` fits CPU-only laptops |
-| `OLLAMA_URL` | `http://127.0.0.1:11434` | URL | no trailing slash needed |
-| `SOC_LLM_TIMEOUT` | `120` | seconds | after this the deterministic verdict is used |
-| `SOC_TEMPERATURE` | `0.2` | 0.0–1.0 | lower is more repeatable |
-| `OPENAI_API_KEY` | unset | string | enables the OpenAI-compatible backend |
-| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | URL | LM Studio: `http://127.0.0.1:1234/v1` |
-| `OPENAI_MODEL` | `gpt-4o-mini` | string | must exist on the endpoint |
+## Model routing
 
-### Recommended setups
-
-**CPU laptop, no downloads:** `SOC_LLM=deterministic`. Fast, zero dependencies,
-good for a demo where the point is the pipeline.
-
-**Local model:** install Ollama, `ollama pull qwen2.5:3b`, keep `SOC_LLM=auto`.
-First call is slow (model load); subsequent calls are seconds.
-
-**LM Studio / vLLM:**
-
-```env
-SOC_LLM=openai
-OPENAI_BASE_URL=http://127.0.0.1:1234/v1
-OPENAI_API_KEY=lm-studio
-OPENAI_MODEL=qwen2.5-7b-instruct
-```
-
-**Hosted API:** set `OPENAI_API_KEY` and `OPENAI_MODEL`. Log content leaves the
-machine in this mode — do not use it with real sensitive telemetry unless your
-policy allows it.
-
-## Detection
-
-| Variable | Default | Notes |
+| Variable | Default | Purpose |
 |---|---|---|
-| `SOC_CORRELATION_WINDOW` | `900` | seconds; alerts on the same entity further apart become separate incidents |
-| `SOC_RULES` | `app/detect/rules.yaml` | rule file path, hot-reloaded on change |
-| `SOC_ANSWER_KEY` | `app/detect/answer_key.yaml` | evaluation ground truth |
+| `SIGHTLINE_LLM` | `auto` | `auto`, `deterministic`, or a provider name |
+| `SIGHTLINE_LLM_CHAIN` | `ollama,openai,anthropic,gemini,groq,openrouter,deepseek,mistral,together,custom` | first reachable provider wins |
+| `SIGHTLINE_LLM_TIMEOUT` | `60` | seconds per request |
+| `SIGHTLINE_TEMPERATURE` | `0.2` | generation temperature |
+| `SIGHTLINE_MAX_TOKENS` | `1200` | output cap |
 
-### Writing a rule
+`auto` follows the chain. If no provider is reachable, the deterministic rule
+engine answers and records `deterministic-rules` on the incident. A provider
+selected in `/settings` overrides the environment until changed.
 
-Rules live in `app/detect/rules.yaml`. A rule matches events first, then
-aggregates them per entity (source IP, host or user):
+### Ollama
 
-```yaml
-- id: R-007
-  title: Repeated sudo failures
-  severity: medium
-  mitre: [T1078]
-  match: {source: auditd, kind: auth_fail, process: sudo}
-  condition: {count: {gte: 5}, within: 300}
-```
-
-Alternative match clauses use a rule-level `any_of` (every clause must also
-satisfy `match`):
-
-```yaml
-- id: R-008
-  title: Remote tool download
-  severity: high
-  mitre: [T1105]
-  match: {source: sysmon, kind: process_create}
-  any_of:
-    - {process: certutil.exe, cmdline: {regex: "urlcache|verifyctl"}}
-    - {process: bitsadmin.exe}
-  condition: {count: {gte: 1}}
-```
-
-Field specs inside `match` and `any_of`:
-
-| Spec | Meaning |
+| Variable | Default |
 |---|---|
-| `value` | exact, case-insensitive |
-| `[a, b]` | membership |
-| `{regex: "..."}` | regular expression search |
-| `{in: [a, b]}` | membership |
-| `{not: value}` | negation |
-
-Conditions (one per rule):
-
-| Condition | Meaning |
-|---|---|
-| `count: {gte: N}` + `within: S` | at least N matching events in S seconds |
-| `distinct: {field: F, gte: N}` + `within: S` | at least N distinct values (port sweeps) |
-| `sequence: {after: RULE_ID, within: S}` | a later event follows an alert from another rule |
-
-`group_by` defaults to `entity`; set it to a list to group differently. The
-`mitre` list is a hint used by the deterministic verdict; the analyst's IDs are
-validated separately. After editing, run:
+| `SIGHTLINE_OLLAMA_URL` | `http://127.0.0.1:11434` |
+| `SIGHTLINE_OLLAMA_MODEL` | `qwen2.5:3b` |
 
 ```bash
-python -m app.cli eval        # check for regressions
-python -m pytest -k detect
+ollama serve
+ollama pull qwen2.5:3b
 ```
 
-## Paths
+### Hosted providers
 
-| Variable | Default | Use it when |
+Each provider needs a key and optionally a base URL or model override. The
+settings page can store these in `.env` for you.
+
+| Provider | Key | Base URL variable | Model variable |
+|---|---|---|---|
+| OpenAI | `SIGHTLINE_OPENAI_API_KEY` | `SIGHTLINE_OPENAI_BASE_URL` | `SIGHTLINE_OPENAI_MODEL` |
+| Anthropic | `SIGHTLINE_ANTHROPIC_API_KEY` | `SIGHTLINE_ANTHROPIC_BASE_URL` | `SIGHTLINE_ANTHROPIC_MODEL` |
+| Gemini | `SIGHTLINE_GEMINI_API_KEY` | `SIGHTLINE_GEMINI_BASE_URL` | `SIGHTLINE_GEMINI_MODEL` |
+| Groq | `SIGHTLINE_GROQ_API_KEY` | `SIGHTLINE_GROQ_BASE_URL` | `SIGHTLINE_GROQ_MODEL` |
+| OpenRouter | `SIGHTLINE_OPENROUTER_API_KEY` | `SIGHTLINE_OPENROUTER_BASE_URL` | `SIGHTLINE_OPENROUTER_MODEL` |
+| DeepSeek | `SIGHTLINE_DEEPSEEK_API_KEY` | `SIGHTLINE_DEEPSEEK_BASE_URL` | `SIGHTLINE_DEEPSEEK_MODEL` |
+| Mistral | `SIGHTLINE_MISTRAL_API_KEY` | `SIGHTLINE_MISTRAL_BASE_URL` | `SIGHTLINE_MISTRAL_MODEL` |
+| Together | `SIGHTLINE_TOGETHER_API_KEY` | `SIGHTLINE_TOGETHER_BASE_URL` | `SIGHTLINE_TOGETHER_MODEL` |
+| Azure OpenAI | `SIGHTLINE_AZURE_API_KEY` | `SIGHTLINE_AZURE_BASE` | `SIGHTLINE_AZURE_MODEL` |
+| Custom | `SIGHTLINE_CUSTOM_API_KEY` | `SIGHTLINE_CUSTOM_BASE` | `SIGHTLINE_CUSTOM_MODEL` |
+
+Azure also reads `SIGHTLINE_AZURE_API_VERSION` (default
+`2024-08-01-preview`). The custom adapter speaks the OpenAI chat-completions
+protocol, so it works with vLLM, LM Studio, LiteLLM and most gateways.
+
+The legacy bare names (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
+`GROQ_API_KEY`, `AZURE_OPENAI_*`, `CUSTOM_LLM_*`) are still read.
+
+### Provider commands
+
+```bash
+python -m app.cli providers
+python -m app.cli providers --test openai
+python -m app.cli run --backend deterministic
+```
+
+## Authentication
+
+| Variable | Default | Purpose |
 |---|---|---|
-| `SOC_DB` | `data/soc.db` | database on another volume |
-| `SOC_DATA` | `data` | fixture and database root |
-| `SOC_REPORTS` | `reports` | reports on a share |
-| `SOC_EVIDENCE` | `evidence` | audit trail on a separate disk |
-| `SOC_HOME` | repo root | running from an installed package |
+| `SIGHTLINE_AUTH` | `on` | enable passwordless login |
+| `SIGHTLINE_ALLOW_SIGNUP` | `on` | allow new emails to create an account |
+| `SIGHTLINE_PUBLIC_URL` | `http://127.0.0.1:8000` | used in magic links |
+| `SIGHTLINE_SESSION_TTL` | `604800` | session lifetime in seconds |
+| `SIGHTLINE_OTP_TTL` | `600` | magic link and code lifetime |
+| `SIGHTLINE_OTP_ATTEMPTS` | `5` | wrong-code attempts before invalidation |
+| `SIGHTLINE_LOGIN_WINDOW` | `600` | rate-limit window |
+| `SIGHTLINE_LOGIN_RATE` | `5` | requests per window per email/IP |
+| `SIGHTLINE_COOKIE_SECURE` | `off` | set `on` behind TLS |
+| `SIGHTLINE_SECRET` | generated | HMAC key for tokens and sessions |
 
-Directories are created at import time. A read-only install should point all
-four at a writable location.
+Without SMTP, sign-in messages go to the local dev mailbox at `/dev/inbox`.
+Set `SIGHTLINE_DEV_MAILBOX=off` in production.
+
+### SMTP
+
+| Variable | Default |
+|---|---|
+| `SIGHTLINE_SMTP_HOST` | empty |
+| `SIGHTLINE_SMTP_PORT` | `587` |
+| `SIGHTLINE_SMTP_USER` | empty |
+| `SIGHTLINE_SMTP_PASSWORD` | empty |
+| `SIGHTLINE_SMTP_FROM` | `Sightline <no-reply@sightline.local>` |
+| `SIGHTLINE_SMTP_TLS` | `on` |
+
+When `SIGHTLINE_SMTP_HOST` is set, the dev mailbox defaults to off.
+
+## Detection and storage
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SIGHTLINE_CORRELATION_WINDOW` | `900` | seconds between alerts in one incident |
+| `SIGHTLINE_DATA` | `./data` | fixtures and runtime data |
+| `SIGHTLINE_REPORTS` | `./reports` | generated reports |
+| `SIGHTLINE_EVIDENCE` | `./evidence` | append-only trace |
+| `SIGHTLINE_DB` | `./data/sightline.db` | SQLite database |
+| `SIGHTLINE_RULES` | `app/detect/rules.yaml` | rule file |
+| `SIGHTLINE_ANSWER_KEY` | `app/detect/answer_key.yaml` | evaluation labels |
+
+Point the paths at a writable volume when the install directory is read-only.
 
 ## Server
 
-| Variable | Default | Notes |
-|---|---|---|
-| `SOC_HOST` | `127.0.0.1` | use `0.0.0.0` only on a trusted network |
-| `SOC_PORT` | `8000` | CLI `--port` overrides |
+| Variable | Default |
+|---|---|
+| `SIGHTLINE_HOST` | `127.0.0.1` |
+| `SIGHTLINE_PORT` | `8000` |
 
-There is **no authentication**. The default bind is localhost for that reason.
-If you expose it, put it behind a reverse proxy with auth and TLS.
+The default bind is loopback. Put a TLS reverse proxy in front of the console
+before exposing it to a network.
+
+## Writing a rule
+
+Rules live in `app/detect/rules.yaml`. A count rule:
+
+```yaml
+- id: R-007
+  title: Repeated MFA failures
+  severity: high
+  entity: user
+  window: 300
+  condition:
+    type: count
+    field: kind
+    value: mfa_failure
+    gte: 10
+  mitre:
+    - id: T1110
+      tactic: Credential Access
+      technique: Brute Force
+```
+
+Supported condition types:
+
+- `count` - number of matching events in the window;
+- `distinct` - distinct values of a field;
+- `sequence` - an ordered pair (`first`, `then`).
+
+Use `any_of` to match several field/value pairs. Keep severity at or above the
+risk you are willing to defend in a report. Add a fixture event only if the
+existing log set cannot exercise the rule, and update the answer key only for a
+genuinely new labelled incident.
 
 ## Docker
 
+`docker compose up --build` starts the console on port 8000 with a named volume
+for data, reports and evidence. Compose keeps passwordless auth on and the dev
+mailbox on for a local demo. For a throwaway environment:
+
 ```bash
-docker compose up --build
+SIGHTLINE_AUTH=off docker compose up --build
 ```
 
-The container runs with `SOC_LLM=deterministic` by default. To use an Ollama
-instance on the host:
+For a shared deployment, set `SIGHTLINE_AUTH=on`, configure SMTP, set
+`SIGHTLINE_COOKIE_SECURE=on`, terminate TLS at a proxy and remove the dev
+mailbox.
 
-```yaml
-services:
-  soc-in-a-box:
-    environment:
-      SOC_LLM: ollama
-      OLLAMA_URL: http://host.docker.internal:11434
+## Reset
+
+```bash
+python -m app.cli reset     # clear the database
+python -m app.cli seed      # regenerate fixtures and devices
+python -m app.cli run       # rebuild incidents and reports
 ```
-
-On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]`.
-
-Persist data with volumes:
-
-```yaml
-    volumes:
-      - ./data:/app/data
-      - ./reports:/app/reports
-      - ./evidence:/app/evidence
-```
-
-## Operations
-
-| Task | Command |
-|---|---|
-| check a machine | `python -m app.cli doctor` |
-| reset data | `python -m app.cli reset` |
-| re-seed fixture | `python -m app.cli seed` |
-| score | `python -m app.cli eval` |
-| view settings | `http://127.0.0.1:8000/settings` |
-| raw settings | `http://127.0.0.1:8000/api/settings` |
-
-Back up `data/soc.db` and `evidence/trace.jsonl` together: the database holds
-state, the trace file is the human-readable audit trail.

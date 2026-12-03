@@ -1,10 +1,12 @@
-"""Single entrypoint for the operational commands.
+"""Single entrypoint for Sightline operations.
 
-    socbox doctor               # check this machine before a demo
-    socbox seed                 # generate fixtures and load them into SQLite
-    socbox run --backend ollama # detect + triage, writes reports
-    socbox serve --port 8000    # start the dashboard
-    socbox eval                 # score against the labeled answer key
+    python -m app.cli doctor               # check this machine before a demo
+    python -m app.cli seed                 # generate fixtures and load them into SQLite
+    python -m app.cli run --backend ollama # detect + triage, writes reports
+    python -m app.cli serve --port 8000    # start the console
+    python -m app.cli audit                # run the six code-security agents
+    python -m app.cli providers            # show model routing and health
+    python -m app.cli eval                 # score against the labeled answer key
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import shutil
 import socket
 import sys
 
-from .config import DATA_DIR, DB_PATH, EVIDENCE_DIR, FIXTURE_DIR, HOST, PORT, REPORTS_DIR, RULES_PATH
+from .config import DATA_DIR, DB_PATH, EVIDENCE_DIR, FIXTURE_DIR, HOST, PORT, PROVIDERS, REPORTS_DIR, RULES_PATH
 from .db import init_db, reset_db
 from .ingest import loader
 from .seed import main as seed_main
@@ -71,6 +73,49 @@ def cmd_eval(args: argparse.Namespace) -> int:
 def cmd_reset(args: argparse.Namespace) -> int:
     reset_db()
     print("database cleared")
+    return 0
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    from .audit import run_audit
+
+    report = run_audit(actor="cli")
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0
+    print(f"Sightline security audit · {report['score']}/100 (grade {report['grade']})")
+    print(report["summary"])
+    for agent in report["agents"]:
+        print(f"  {agent['name']:<14} {agent['total']:>2} finding(s) · {agent['high']} high/critical")
+    for finding in report["findings"][:12]:
+        location = f" · {finding['file']}" if finding.get("file") else ""
+        print(f"  [{finding['severity']:<8}] {finding['title']}{location}")
+    print(f"\nReports: {REPORTS_DIR / 'security-audit.md'} and .json")
+    return 0
+
+
+def cmd_providers(args: argparse.Namespace) -> int:
+    from .agents.llm import provider_health, test_provider
+
+    if args.test:
+        try:
+            result = test_provider(args.test)
+        except Exception as exc:
+            print(f"{args.test}: {exc}")
+            return 1
+        print(json.dumps(result, indent=2) if args.json else f"{args.test}: ready · {result['model']} · {result['latency_ms']} ms")
+        return 0
+
+    health = provider_health(force=True)
+    if args.json:
+        print(json.dumps(health, indent=2))
+        return 0
+    print(f"active  : {health['provider']} ({health['model']})")
+    print(f"fallback: {health['chain'] and ', '.join(p['name'] for p in health['chain'])}")
+    print(f"note    : {health['note']}\n")
+    for item in health["providers"]:
+        state = "ready" if item["reachable"] else ("configured" if item["configured"] else "no key")
+        print(f"  {item['name']:<12} {state:<10} {item['model']}")
     return 0
 
 
@@ -141,7 +186,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps([{"check": c[0], "ok": c[1], "detail": c[2]} for c in checks], indent=2))
     else:
-        print(f"SOC-in-a-Box doctor | {platform.platform()}\n")
+        print(f"Sightline doctor | {platform.platform()}\n")
         for name, ok, detail, critical in checks:
             mark = "ok  " if ok else ("FAIL" if critical else "warn")
             print(f"  [{mark}] {name:<22} {detail}")
@@ -156,12 +201,21 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="socbox", description="SOC-in-a-Box")
+    parser = argparse.ArgumentParser(prog="sightline", description="Sightline — XDR detection, triage and response")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("seed", help="generate and load the attack fixture").set_defaults(func=cmd_seed)
     sub.add_parser("eval", help="score against the answer key").set_defaults(func=cmd_eval)
     sub.add_parser("reset", help="clear the database").set_defaults(func=cmd_reset)
+
+    audit = sub.add_parser("audit", help="run the six code-security review agents")
+    audit.add_argument("--json", action="store_true", help="print the full report as JSON")
+    audit.set_defaults(func=cmd_audit)
+
+    providers = sub.add_parser("providers", help="show model routing and provider health")
+    providers.add_argument("--test", metavar="NAME", help="send a connectivity check to one provider")
+    providers.add_argument("--json", action="store_true", help="machine-readable output")
+    providers.set_defaults(func=cmd_providers)
 
     doctor = sub.add_parser("doctor", help="check this machine before a demo")
     doctor.add_argument("--port", type=int, default=PORT)
@@ -170,12 +224,12 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.set_defaults(func=cmd_doctor, allow_fallback=False)
 
     run = sub.add_parser("run", help="run detection and triage")
-    run.add_argument("--backend", choices=["auto", "ollama", "openai", "deterministic"], default=None,
+    run.add_argument("--backend", choices=["auto", "deterministic", *PROVIDERS], default=None,
                      help="override the configured model backend for this run")
     run.add_argument("--json", action="store_true", help="print the full JSON summary")
     run.set_defaults(func=cmd_run)
 
-    serve = sub.add_parser("serve", help="start the dashboard")
+    serve = sub.add_parser("serve", help="start the console")
     serve.add_argument("--host", default=HOST)
     serve.add_argument("--port", type=int, default=PORT)
     serve.add_argument("--reload", action="store_true", help="reload on code changes (development)")

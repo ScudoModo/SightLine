@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, status, risk %}
+{% block title %}Devices{% endblock %}
+{% block crumb %}Devices{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="eyebrow"><i></i> Asset inventory</span>
+    <h1>Device inventory</h1>
+    <p class="page-sub">{{ stats.total }} device(s) keyed by MAC · {{ stats.online }} online · {{ stats.remote }} remote or cloud · {{ stats.isolated }} isolated · {{ stats.risky }} at elevated risk.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/api/export/devices.csv">{{ icon('download') }} CSV</a>
+    <button class="btn btn-primary" type="button" data-device-new>{{ icon('plus') }} Enrol device</button>
+  </div>
+</div>
+
+<div class="kpi-grid kpi-grid-4">
+  <div class="kpi cyan"><div class="kpi-top"><span class="kpi-label">Enrolled</span><span class="kpi-icon">{{ icon('devices') }}</span></div><div class="kpi-value">{{ stats.total }}</div><div class="kpi-foot">MAC-anchored identities</div></div>
+  <div class="kpi emerald"><div class="kpi-top"><span class="kpi-label">Online</span><span class="kpi-icon">{{ icon('wifi') }}</span></div><div class="kpi-value">{{ stats.online }}</div><div class="kpi-foot">{{ stats.coverage }}% of inventory</div></div>
+  <div class="kpi violet"><div class="kpi-top"><span class="kpi-label">Remote / cloud</span><span class="kpi-icon">{{ icon('globe') }}</span></div><div class="kpi-value">{{ stats.remote }}</div><div class="kpi-foot">VPN, remote and cloud nodes</div></div>
+  <div class="kpi red"><div class="kpi-top"><span class="kpi-label">Elevated risk</span><span class="kpi-icon">{{ icon('alert') }}</span></div><div class="kpi-value">{{ stats.risky }}</div><div class="kpi-foot">{{ stats.isolated }} isolated host(s)</div></div>
+</div>
+
+<form class="filterbar" method="get" action="/devices">
+  <div class="filter-search">{{ icon('search') }}<input type="search" name="q" value="{{ q }}" placeholder="Search hostname, MAC, IP, owner, OS…"></div>
+  <select name="status" class="select compact" data-auto-submit>
+    <option value="">Any status</option>
+    {% for value in ['online','offline','isolated','quarantined'] %}<option value="{{ value }}" {{ 'selected' if status == value }}>{{ value|title }}</option>{% endfor %}
+  </select>
+  <select name="connectivity" class="select compact" data-auto-submit>
+    <option value="">Any connectivity</option>
+    {% for value in ['on-prem','remote','vpn','cloud'] %}<option value="{{ value }}" {{ 'selected' if connectivity == value }}>{{ value }}</option>{% endfor %}
+  </select>
+  <select name="kind" class="select compact" data-auto-submit>
+    <option value="">Any type</option>
+    {% for value in ['workstation','server','network','cloud','mobile'] %}<option value="{{ value }}" {{ 'selected' if kind == value }}>{{ value|title }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-ghost btn-sm" type="submit">{{ icon('filter') }} Apply</button>
+  {% if q or status or connectivity or kind %}<a class="link-sm" href="/devices">Clear</a>{% endif %}
+</form>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>Inventory</h2><span class="panel-sub">Routing zone and VLAN are derived from the device profile</span></div><span class="panel-sub">{{ devices|length }} shown</span></div>
+  {% if devices %}
+  <div class="table-wrap">
+    <table class="table device-table">
+      <thead><tr><th>Device</th><th>MAC</th><th>Network</th><th>Type</th><th>Zone / VLAN</th><th>Risk</th><th>Status</th><th>Incidents</th><th></th></tr></thead>
+      <tbody>
+      {% for device in devices %}
+      <tr>
+        <td>
+          <a class="device-cell" href="/devices/{{ device.id }}">
+            <span class="device-avatar sm kind-{{ device.kind }}">{{ device.initials }}</span>
+            <span><b>{{ device.hostname }}</b><small>{{ device.os }} · {{ device.owner }}</small></span>
+          </a>
+        </td>
+        <td class="mono">{{ device.mac }}<span class="cell-sub">{{ device.vendor }}</span></td>
+        <td><span class="mono">{{ device.ip or '—' }}</span><span class="cell-sub">{{ device.connectivity }}{% if device.remote %} · remote{% endif %}</span></td>
+        <td><span class="chip subtle">{{ device.kind }}</span></td>
+        <td><b>{{ device.route.zone }}</b><span class="cell-sub">VLAN {{ device.route.vlan }} · {{ device.route.subnet }}</span></td>
+        <td>{{ risk(device.risk) }}</td>
+        <td>{{ status(device.status) }}</td>
+        <td>{% if device.count %}<a class="chip" href="/incidents?q={{ device.hostname|urlencode }}">{{ device.count }} case(s)</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="row-actions">
+          <a class="icon-btn tiny" href="/devices/{{ device.id }}" title="Open">{{ icon('eye') }}</a>
+          <button class="icon-btn tiny" data-device-edit='{{ device|tojson }}' title="Edit">{{ icon('edit') }}</button>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><div class="empty-icon">{{ icon('devices') }}</div><h3>No devices match this view</h3><p>Clear the filters or enrol a device to start building the inventory.</p><div class="empty-actions"><a class="btn btn-ghost" href="/devices">Clear filters</a><button class="btn btn-primary" data-device-new>Enrol device</button></div></div>
+  {% endif %}
+</section>
+
+<template id="device-form">
+  <form class="stack" data-device-form>
+    <div class="form-grid">
+      <label class="field"><span>Hostname</span><input name="hostname" required maxlength="120" placeholder="WIN-DESK-02"></label>
+      <label class="field"><span>MAC address</span><input name="mac" required placeholder="00:50:56:aa:bb:cc" class="mono"></label>
+      <label class="field"><span>IP address</span><input name="ip" placeholder="10.0.0.42" class="mono"></label>
+      <label class="field"><span>Operating system</span><input name="os" placeholder="Windows 11 24H2"></label>
+      <label class="field"><span>Device type</span><select name="kind">{% for value in ['workstation','server','network','cloud','mobile'] %}<option value="{{ value }}">{{ value|title }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Connectivity</span><select name="connectivity">{% for value in ['on-prem','remote','vpn','cloud'] %}<option value="{{ value }}">{{ value }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Status</span><select name="status">{% for value in ['online','offline','isolated','quarantined'] %}<option value="{{ value }}">{{ value|title }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Owner / team</span><input name="owner" placeholder="Platform"></label>
+      <label class="field span-2"><span>Tags</span><input name="tags" placeholder="production, pci, vpn"><small>Comma separated. Up to 12 tags.</small></label>
+      <label class="field span-2"><span>Notes</span><textarea name="notes" rows="3" placeholder="Role, exposure, maintenance window…"></textarea></label>
+    </div>
+    <div class="form-foot">
+      <span class="muted small">MAC is the stable key. Changing it creates a new identity.</span>
+      <button class="btn btn-primary" type="submit">{{ icon('check') }} Save device</button>
+    </div>
+  </form>
+</template>
+{% endblock %}

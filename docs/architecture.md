@@ -1,141 +1,185 @@
 # Architecture
 
-## Data flow
+Sightline is a single Python process: FastAPI serves the console and JSON API,
+Jinja renders pages, SQLite stores state, and a deterministic pipeline produces
+incidents. There is no Node build, no message broker and no external database.
+
+## Request path
 
 ```
-raw log line
-   │
-   ├─ parser      source-specific -> dict
-   ├─ normalize   -> Event (typed, UTC, capped)
-   ├─ SQLite      events table (WAL, indexed on ts/src_ip)
-   │
-   ├─ detect      rules.yaml -> Alert[]
-   ├─ correlate   entity + time window -> incident group
-   ├─ enrich      events + asset + process chain -> context
-   ├─ guard       sanitise, wrap, scan -> injection hits
-   ├─ analyst     context -> AnalystVerdict (model or fallback)
-   ├─ MITRE       validate IDs -> list[Technique]
-   ├─ persist     incidents, alerts, trace
-   └─ report      Markdown -> reports/ + dashboard
+browser
+  |  HTTP + SSE
+  v
+FastAPI (app/main.py)
+  |-- auth gate + CSRF + security headers
+  |-- page routes (Jinja templates)
+  |-- JSON API
+  |-- report downloads
+  v
+app/incidents.py, app/devices.py, app/response.py, app/reporting.py
+  v
+SQLite (data/sightline.db, WAL)
 ```
 
-Each stage is a pure function over pydantic models where possible, which is why
-the whole pipeline can run in tests with no HTTP server and no model.
+The auth gate is the first middleware. It loads the session cookie, redirects
+unauthenticated page requests to `/login`, and returns `401` for protected API
+calls. Public paths are limited to login, static assets, health, the dev inbox
+and API docs.
 
-## Data contracts
+## Ingest
 
-| Model | File | Notes |
-|---|---|---|
-| `Event` | `app/models.py` | one per normalised log line; `raw` keeps the original |
-| `Alert` | `app/models.py` | rule hit with event ids and severity |
-| `Incident` | `app/models.py` | persisted incident, timeline, MITRE, narrative |
-| `AnalystVerdict` | `app/models.py` | strict schema the model must satisfy |
-| `TraceRecord` | `app/models.py` | append-only evidence row |
+`app/ingest/parsers.py` understands three formats:
 
-`AnalystVerdict` is the trust boundary between model output and the application:
+- **auditd** key/value text (`type=USER_AUTH ...`);
+- **Cowrie** newline-delimited JSON;
+- **Sysmon** JSON exports.
 
-```python
-class AnalystVerdict(BaseModel):
-    verdict: Literal["malicious", "suspicious", "benign"]
-    severity: Literal["low", "medium", "high", "critical"]
-    confidence: float = Field(ge=0, le=1)
-    mitre: list[Technique]
-    narrative: str = Field(min_length=20, max_length=2000)
-    next_steps: list[str]
-```
+`app/ingest/normalize.py` maps each record onto the `Event` contract:
 
-Invalid JSON, missing fields or out-of-range values fail validation. The analyst
-retries twice with a repair instruction, then uses the deterministic verdict.
-
-## Detection engine
-
-A rule is a YAML mapping with:
-
-- `id`, `title`, `severity`, `mitre`
-- `match`: exact / list / `regex` / `in` / `not` field predicates
-- optional `any_of`: alternative clauses (each also satisfies `match`)
-- `condition`: `count`, `distinct` or `sequence`, plus `within`
-- optional `group_by`: defaults to the event's entity
-
-The engine loads rules once per file version (`lru_cache` keyed on mtime), then
-evaluates each rule per entity. `answer_key.yaml` is written independently and
-used only by `app.cli eval`; the engine never reads it.
-
-### Why rules, not anomaly detection
-
-The project is about the agent layer. Simple, explainable rules make the agent's
-marginal contribution measurable: if a rule fires, a human can check it. A
-learned detector would make errors harder to attribute.
-
-## Agent design
-
-| Stage | Input | Output | Side effects |
-|---|---|---|---|
-| detector | events, rules | alerts | trace row |
-| correlator | alerts | groups | trace row |
-| enricher | group | context | trace row |
-| guard | context text | hits | trace row if hits |
-| analyst | context | verdict | trace row |
-| reporter | incident | Markdown | trace row, file |
-
-The analyst is the only component that calls `LLM.generate`. The orchestrator
-applies the severity floor after the model returns, so a manipulated or
-hallucinated "low" cannot downgrade a critical detection.
-
-## Guardrails
-
-1. `sanitize()` normalises control characters and caps length.
-2. `wrap_untrusted()` surrounds every field with explicit delimiters.
-3. `find_injections()` matches a curated corpus of instruction-override patterns.
-4. `assert_safe()` scans model output for canary strings and forbidden markers.
-5. `validate_mitre()` drops technique IDs outside the local ATT&CK subset.
-6. `ToolBox` exposes exactly four read-only functions.
-
-See [threat_model.md](threat_model.md) and [owasp_llm.md](owasp_llm.md).
-
-## Persistence
-
-SQLite in WAL mode, four tables: `events`, `alerts`, `incidents`, `trace`.
-Writes use short-lived connections; reads are simple SELECTs. Additive migrations
-run at startup so an older database keeps working after an upgrade.
-
-Why SQLite: zero-install portability, enough for a laptop demo and a few hundred
-thousand events. The loader is the only module that touches SQL, so swapping in
-Postgres is a contained change.
-
-## Performance notes
-
-| Concern | Mitigation |
+| Field | Meaning |
 |---|---|
-| YAML parsing on every run | `lru_cache` keyed on file mtime |
-| N+1 inserts for events | `executemany` batch |
-| Slow CPU inference | 25-event / 2,000-char prompt caps, timeout, fallback |
-| Large trace table | indexed sequence, SSE cursor `since`, 100-row page |
-| Dashboard load | server-rendered HTML, one CSS file, no JS framework |
-| Report writes | one Markdown file per incident, git-ignored |
+| `ts` | timezone-aware UTC timestamp |
+| `host` | source hostname |
+| `source` | `auditd`, `cowrie` or `sysmon` |
+| `kind` | normalised event type |
+| `user`, `process`, `parent` | identity and process context |
+| `src_ip`, `dst_ip`, `dst_port` | network context |
+| `path`, `cmdline` | file and command context |
+| `mac` | source MAC when the log provides one |
+| `raw` | preserved original fields |
 
-Measured triage time on the fixture with the deterministic backend is roughly
-80–95 ms per incident on a mid-range laptop. Model time depends entirely on the
-backend; the timeout bounds it.
+Strings are capped, timestamps are normalised, and unknown fields stay in `raw`
+so detection can ignore them safely.
 
-## Extension points
+`app/ingest/loader.py` writes events in a transaction and can reset the table
+for a clean fixture load.
 
-- **New log source:** add a parser in `app/ingest/parsers.py`, map to `Event`.
-- **New rule:** edit `rules.yaml`; no code change.
-- **New model provider:** subclass or add a branch in `app/agents/llm.py`
-  (`generate(system, prompt) -> LLMResult`).
-- **New tool:** add to `ToolBox` and `ALLOWED`; keep it read-only.
-- **New output:** implement a reporter function; the orchestrator calls one.
+## Detection
 
-## Failure modes
+`app/detect/engine.py` loads declarative rules from `app/detect/rules.yaml`.
+Each rule has an entity, a time window, a severity, ATT&CK hints and one of
+three condition types:
 
-| Failure | Behaviour |
+- **count** - N matching events in the window;
+- **distinct** - N distinct values of a field;
+- **sequence** - an ordered pair of events.
+
+The engine emits `Alert` records. Severity is a floor: later stages can raise it
+but not lower it.
+
+## Correlation and enrichment
+
+`app/agents/correlator.py` groups alerts by entity and time proximity. Alerts
+further apart than `SIGHTLINE_CORRELATION_WINDOW` become separate incidents.
+`app/agents/enricher.py` attaches the event window, asset role and process chain,
+and `app/devices.py` links the incident to a MAC-keyed device.
+
+## Guard and analyst
+
+`app/agents/guard.py` treats every log field as hostile:
+
+1. sanitise and cap the value;
+2. wrap it in `<<UNTRUSTED source=...>> ... <<END UNTRUSTED>>`;
+3. scan for instruction-like payloads and record injection hits.
+
+`app/agents/analyst.py` asks the model for a strict JSON verdict. The response is
+validated against `AnalystVerdict`; invalid JSON is retried, then the
+deterministic fallback takes over. The model may raise severity but may not drop
+below the detection floor.
+
+`app/agents/mitre.py` validates technique IDs against a local allow-list.
+`app/agents/reporter.py` writes the Markdown report and trace rows.
+
+## Model router
+
+`app/agents/llm.py` implements a provider router:
+
+- `LLM()` picks the first reachable provider in `SIGHTLINE_LLM_CHAIN`;
+- each provider adapter speaks its native API (OpenAI-compatible, Anthropic
+  Messages, Gemini generateContent, Azure deployments);
+- health results are cached briefly so a page render does not probe every key;
+- `provider_health()` and `test_provider()` power `/settings` and `/api/providers`;
+- `deterministic-rules` is always available and records itself as the model.
+
+Provenance is stored on the incident (`model` column) and included in every
+report bundle.
+
+## Response
+
+`app/response.py` builds the attack path from the rules that fired, extracts
+IOCs from the incident event window, and exposes allow-listed actions:
+
+```
+isolate_host, release_host, block_ip, kill_process, quarantine_file,
+collect_forensics, set_status, assign, note, run_playbook
+```
+
+Every action is written to `response_actions` and to the trace. Endpoint actions
+are simulated; the audit trail is real.
+
+## Reports
+
+`app/reporting.py` produces three views of the same incident:
+
+- `report.html` - self-contained dark HTML with print styles;
+- `report.md` - portable Markdown;
+- `report.json` - incident, device, attack path, IOCs, events, actions and
+  `integrity_sha256`.
+
+The JSON hash covers every field except the hash itself, so a downloaded bundle
+can be checked for accidental modification. Report file reads are resolved
+inside `REPORTS_DIR` to prevent traversal.
+
+## Authentication
+
+`app/auth.py` implements passwordless login:
+
+- email is normalised and validated;
+- a random token and 6-digit code are generated;
+- only HMAC-SHA256 hashes are stored;
+- tokens expire after 10 minutes, are single-use and are rate limited;
+- the first account becomes `admin`, later accounts are `analyst`;
+- sessions are random tokens stored as hashes, with a CSRF secret;
+- the cookie is HttpOnly, SameSite=Lax and Secure when configured.
+
+Without SMTP, messages are written to the `outbox` table and shown at
+`/dev/inbox` on loopback.
+
+## Front end
+
+The UI is server-rendered Jinja with one vendored CSS file and one dependency-free
+JavaScript file. There is no CDN, no framework and no build step. JavaScript is
+used only for progressive enhancement: fetch-based actions, the command palette,
+the assistant chat, the trace stream and modal forms. Mutating requests send the
+CSRF token in `X-CSRF-Token`.
+
+## Storage
+
+SQLite tables:
+
+| Table | Purpose |
 |---|---|
-| Ollama not running | `LLM("auto")` selects deterministic |
-| Model returns invalid JSON | 2 retries, then deterministic verdict |
-| Model times out | exception caught, deterministic verdict |
-| Canary in output | output rejected, deterministic verdict |
-| Database locked | 30 s timeout, WAL allows concurrent reads |
-| Rule file invalid | `doctor` and startup surface the parse error |
-| No events | `run` exits with a clear "seed first" message |
-| Report path escape | `resolve().is_relative_to(REPORTS_DIR)` check |
+| `events` | normalised telemetry |
+| `alerts` | rule hits |
+| `incidents` | correlated, triaged incidents |
+| `trace` | append-only agent log |
+| `users`, `login_tokens`, `sessions`, `outbox` | auth |
+| `devices` | MAC-keyed inventory |
+| `response_actions` | audited response history |
+| `blocklist` | active indicators |
+| `assistant_messages` | copilot history |
+| `audit_runs` | code-security audit results |
+| `settings` | runtime overrides |
+
+WAL mode keeps reads fast while a pipeline run writes. The database is a single
+deployment store, not a multi-tenant service.
+
+## Failure behaviour
+
+- No model: deterministic triage still produces incidents and reports.
+- Invalid model output: retry, then deterministic fallback.
+- Provider timeout: fall through the chain, record the final backend.
+- Missing database: `init_db()` creates the schema on startup.
+- Missing report: regenerate it from the database before serving.
+- Auth misconfiguration: `/health` reports it; the console stays on loopback by
+  default.

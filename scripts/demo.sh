@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seed, triage, then serve the dashboard.
+# Seed, triage, then serve the Sightline console.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,7 @@ if [ ! -x ".venv/bin/python" ]; then
   "$ROOT/scripts/setup.sh"
 fi
 
-PORT="${PORT:-8000}"
+PORT="${SIGHTLINE_PORT:-${PORT:-8000}}"
 URL="http://127.0.0.1:$PORT"
 
 echo "== seeding fixture =="

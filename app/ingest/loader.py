@@ -29,13 +29,13 @@ def load_records(records: list[dict], *, reset: bool = False) -> int:
             conn.execute("DELETE FROM sqlite_sequence WHERE name='events'")
         conn.executemany(
             """INSERT INTO events (ts, host, source, kind, user, process, parent,
-                                   src_ip, dst_ip, dst_port, path, cmdline, raw)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                   src_ip, dst_ip, dst_port, path, cmdline, mac, raw)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             [
                 (
                     e.ts.isoformat(), e.host, e.source, e.kind, e.user, e.process,
                     e.parent, e.src_ip, e.dst_ip, e.dst_port, e.path, e.cmdline,
-                    json.dumps(e.raw),
+                    e.mac, json.dumps(e.raw),
                 )
                 for e in events
             ],
@@ -65,5 +65,6 @@ def _row_to_event(row) -> Event:
         dst_port=row["dst_port"],
         path=row["path"],
         cmdline=row["cmdline"],
+        mac=row["mac"] if "mac" in row.keys() else None,
         raw=json.loads(row["raw"] or "{}"),
     )

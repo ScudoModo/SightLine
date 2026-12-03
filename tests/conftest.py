@@ -2,17 +2,21 @@ import os
 import sys
 from pathlib import Path
 
-# Isolate the test database and force the deterministic backend before app.config
-# is imported by any test module.
-TEST_DB = Path(__file__).parent / "test_soc.db"
+# Isolate the test database, runtime paths and auth before app.config is imported.
+TEST_DB = Path(__file__).parent / "test_sightline.db"
 RUNTIME = Path(__file__).parent / "_runtime"
 if TEST_DB.exists():
     TEST_DB.unlink()
-os.environ["SOC_DB"] = str(TEST_DB)
+for prefix in ("SIGHTLINE", "SOC"):
+    os.environ[f"{prefix}_DB"] = str(TEST_DB)
+    os.environ[f"{prefix}_DATA"] = str(RUNTIME / "data")
+    os.environ[f"{prefix}_REPORTS"] = str(RUNTIME / "reports")
+    os.environ[f"{prefix}_EVIDENCE"] = str(RUNTIME / "evidence")
+os.environ["SIGHTLINE_LLM"] = "deterministic"
 os.environ["SOC_LLM"] = "deterministic"
-os.environ["SOC_DATA"] = str(RUNTIME / "data")
-os.environ["SOC_REPORTS"] = str(RUNTIME / "reports")
-os.environ["SOC_EVIDENCE"] = str(RUNTIME / "evidence")
+os.environ["SIGHTLINE_AUTH"] = "off"
+os.environ["SIGHTLINE_COOKIE_SECURE"] = "off"
+os.environ["SIGHTLINE_DEV_MAILBOX"] = "on"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

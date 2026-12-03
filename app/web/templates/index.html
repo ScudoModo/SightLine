@@ -1,194 +1,244 @@
 {% extends "base.html" %}
-{% block title %}Incidents · SOC-in-a-Box{% endblock %}
+{% from "macros.html" import icon %}
+{% block title %}Overview{% endblock %}
+{% block crumb %}Overview{% endblock %}
 {% block content %}
-<section class="hero">
-  <div>
-    <div class="eyebrow">AI-assisted triage</div>
-    <h1>Incident <span class="grad">command center</span></h1>
-    <p class="sub">
-      Detection is deterministic · triage runs on <code>{{ llm.model }}</code>
-      (<code>{{ llm.backend }}</code>)
-      {% if llm.models %}· loaded {{ llm.models|join(', ') }}{% endif %}
-    </p>
-  </div>
-  <div class="hero-actions">
-    <select id="backend" title="Model backend for this run">
-      <option value="">backend: auto</option>
-      <option value="deterministic">deterministic</option>
-      <option value="ollama">ollama</option>
-      <option value="openai">openai-compatible</option>
-    </select>
-    <button id="run" class="btn">Run pipeline</button>
-  </div>
-</section>
+<div class="dash">
+  <div class="m">
+    <a class="k" href="/incidents">
+      New detections
+      <small>alerts correlated</small>
+      <p>{{ data.counts.alerts }}</p>
+    </a>
+    <a class="k" href="/response">
+      Prevented attacks
+      <small>blocked at the edge</small>
+      <p class="g">{{ response_stats.blocked }}</p>
+    </a>
+    <a class="k" href="/trace">
+      Total hunting leads
+      <small>events in the window</small>
+      <p>{{ data.counts.events }}</p>
+    </a>
+    <a class="k" href="/incidents?status=new">
+      Open investigations
+      <small>new and investigating</small>
+      <p class="g">{{ data.open }}</p>
+    </a>
+    <a class="k" href="/incidents?status=resolved">
+      Remediated detections
+      <small>contained or resolved</small>
+      <p class="g">{{ data.resolved }}</p>
+    </a>
+    <a class="k" href="/security">
+      Current CrowdScore
+      <small>{{ data.level }} posture</small>
+      <p>{{ data.threat }}<small>/100</small></p>
+    </a>
 
-<div id="status" class="status hidden"></div>
-
-<div class="kpis">
-  <div class="kpi k-critical">
-    <div class="kpi-label">Incidents</div>
-    <div class="kpi-value">{{ counts.incidents }}</div>
-    <div class="kpi-foot">{{ counts.critical }} critical · {{ counts.high }} high</div>
-  </div>
-  <div class="kpi k-high">
-    <div class="kpi-label">Alerts</div>
-    <div class="kpi-value">{{ counts.alerts }}</div>
-    <div class="kpi-foot">correlated from {{ counts.events }} events</div>
-  </div>
-  <div class="kpi">
-    <div class="kpi-label">Events ingested</div>
-    <div class="kpi-value">{{ counts.events }}</div>
-    <div class="kpi-foot">3 log formats normalized</div>
-  </div>
-  <div class="kpi k-time">
-    <div class="kpi-label">Avg triage</div>
-    <div class="kpi-value">{{ metrics.avg_duration_ms }}<span style="font-size:16px;color:var(--dim)"> ms</span></div>
-    <div class="kpi-foot">{{ metrics.injection_attempts }} injection attempt(s) blocked</div>
-  </div>
-</div>
-
-<div class="panel mb">
-  <div class="panel-head">
-    <h2>Severity distribution</h2>
-    <span class="sub">{{ counts.incidents }} incident(s)</span>
-  </div>
-  {% set total = counts.incidents or 1 %}
-  <div class="sevbar">
-    {% if counts.critical %}<span class="s-critical" style="width: {{ (counts.critical / total * 100) | round(1) }}%"></span>{% endif %}
-    {% if counts.high %}<span class="s-high" style="width: {{ (counts.high / total * 100) | round(1) }}%"></span>{% endif %}
-    {% if counts.medium %}<span class="s-medium" style="width: {{ (counts.medium / total * 100) | round(1) }}%"></span>{% endif %}
-    {% if counts.low %}<span class="s-low" style="width: {{ (counts.low / total * 100) | round(1) }}%"></span>{% endif %}
-  </div>
-  <div class="sevlegend">
-    <span><i class="dot" style="background:var(--critical)"></i>critical {{ counts.critical }}</span>
-    <span><i class="dot" style="background:var(--high)"></i>high {{ counts.high }}</span>
-    <span><i class="dot" style="background:var(--medium)"></i>medium {{ counts.medium }}</span>
-    <span><i class="dot" style="background:var(--low)"></i>low {{ counts.low }}</span>
-  </div>
-</div>
-
-<div class="grid-2">
-  <section>
-    <div class="panel-head">
-      <h2>Incidents</h2>
-      <span class="sub">
-        <a href="/api/export/incidents.csv">CSV</a> ·
-        <a href="/api/incidents">JSON</a>
-      </span>
-    </div>
-    <div class="filters" id="incident-filters">
-      <input id="q" class="search" type="search" placeholder="Search id, entity, rule, title…" aria-label="Search incidents">
-      <button class="fchip on" data-sev="all">all</button>
-      <button class="fchip" data-sev="critical">critical</button>
-      <button class="fchip" data-sev="high">high</button>
-      <button class="fchip" data-sev="medium">medium</button>
-      <button class="fchip" data-sev="low">low</button>
-    </div>
-    {% if not incidents %}
-      <div class="empty">
-        <p style="margin:0 0 6px">No incidents yet.</p>
-        <p class="sub" style="margin:0">Run <code>python -m app.cli seed</code>, then press Run pipeline.</p>
+    <section class="c">
+      <h3>Hosts &middot; Operating systems</h3>
+      <a class="x" href="/devices" title="Open device inventory"><i></i></a>
+      <div class="ch">
+        <svg viewBox="0 0 {{ data.os_donut.size }} {{ data.os_donut.size }}" style="max-height:{{ data.os_donut.size }}px" role="img" aria-label="Enrolled hosts by operating system">
+          <g transform="rotate(-90 90 90)" fill="none" stroke-width="{{ data.os_donut.stroke }}">
+            {% for segment in data.os_donut.segments %}{% if segment.value %}
+            <circle cx="90" cy="90" r="{{ data.os_donut.radius }}" stroke="{{ segment.color }}" stroke-dasharray="{{ segment.dash }} {{ segment.gap }}" stroke-dashoffset="{{ segment.offset }}"/>
+            {% endif %}{% endfor %}
+          </g>
+          <text x="90" y="{{ 90 + data.os_donut.font_size / 3 }}" text-anchor="middle" fill="#ddd" font-weight="300" font-size="{{ data.os_donut.font_size }}">{{ data.os_donut.center }}</text>
+        </svg>
       </div>
-    {% else %}
-      <div class="cards" id="incident-cards">
-        {% for i in incidents %}
-        <a class="icard c-{{ i.severity }}" href="/incident/{{ i.id }}"
-           data-severity="{{ i.severity }}"
-           data-text="{{ i.id }} {{ i.entity }} {{ i.title }} {{ i.alerts|join(' ') }}">
-          <div class="icard-top">
-            <span class="sev sev-{{ i.severity }}">{{ i.severity }}</span>
-            <span class="icard-id">{{ i.id }}</span>
-            {% if i.duration_ms %}<span class="icard-id">· {{ i.duration_ms }} ms</span>{% endif %}
-          </div>
-          <div class="icard-title">{{ i.title }}</div>
-          <div class="icard-meta">
-            <span>entity <b>{{ i.entity }}</b></span>
-            <span>rules <b>{{ i.alerts|join(' · ') }}</b></span>
-            <span>confidence <b>{{ '%.2f'|format(i.confidence) }}</b></span>
-            {% if i.injection_hits %}<span style="color:var(--high)">injected content blocked</span>{% endif %}
-          </div>
-        </a>
+      <div class="lg">
+        {% for item in data.os_mix %}
+        <span><b style="background:{{ item.color }}"></b>{{ item.label }} {{ item.value }}</span>
         {% endfor %}
       </div>
-      <p id="no-matches" class="sub hidden" style="margin:14px 0 0">No incidents match this filter.</p>
-    {% endif %}
-  </section>
+    </section>
 
-  <aside>
-    <div class="panel">
-      <div class="panel-head"><h2>Detection rules</h2><span class="sub">{{ rules|length }} active</span></div>
-      {% for r in rules %}
-      <div class="rule">
-        <span class="rule-id">{{ r.id }}</span>
-        <span style="flex:1">{{ r.title }}</span>
-        <span class="sev sev-{{ r.severity }}">{{ r.severity }}</span>
+    <section class="c">
+      <h3>Activity &middot; Detections</h3>
+      <a class="x" href="/trace" title="Open agent trace"><i></i></a>
+      <div class="ch">
+        <svg viewBox="0 0 {{ data.activity.width }} {{ data.activity.height }}" role="img" aria-label="Events, alerts and hosts per five minutes">
+          {% for line in data.activity.grid %}
+          <path d="M{{ data.activity.left }} {{ line.y }}H{{ data.activity.width - 6 }}" stroke="#3a3a3d" stroke-width=".6"/>
+          <text x="{{ data.activity.left - 5 }}" y="{{ line.y + 2.2 }}" text-anchor="end" font-size="6.5" fill="#bbb">{{ line.value }}</text>
+          {% endfor %}
+          {% for label in data.activity.xlabels %}
+          <text x="{{ label.x }}" y="{{ data.activity.height - 4 }}" text-anchor="middle" font-size="6" fill="#bbb">{{ label.label }}</text>
+          {% endfor %}
+          {% for series in data.activity.series %}
+          <polyline fill="none" stroke="{{ series.color }}" stroke-width="1.3" points="{{ series.points }}"/>
+          {% endfor %}
+        </svg>
       </div>
-      {% endfor %}
-    </div>
+      <div class="lg">
+        {% for series in data.activity.series %}
+        <span><b style="background:{{ series.color }}"></b>{{ series.label }}</span>
+        {% endfor %}
+      </div>
+    </section>
 
-    <div class="panel">
-      <div class="panel-head"><h2>Runtime</h2><a class="sub" href="/api/settings">settings &rarr;</a></div>
-      <ul class="clean">
-        <li>Correlation window <b style="float:right">{{ settings.correlation_window }} s</b></li>
-        <li>OpenAI-compatible <b style="float:right">{{ 'configured' if settings.openai_configured else 'not configured' }}</b></li>
-        <li>Ollama <b style="float:right"><code>{{ settings.ollama_model }}</code></b></li>
-        <li>Uptime <b style="float:right">{{ (metrics.uptime_seconds / 60) | round(1) }} min</b></li>
-        <li>Version <b style="float:right">{{ settings.version }}</b></li>
-      </ul>
-    </div>
-  </aside>
+    <section class="c">
+      <h3>Most recent detections</h3>
+      <a class="x" href="/incidents" title="Open incident queue"><i></i></a>
+      <div class="tb">
+        <div class="th"><span>Severity</span><span>Detection</span><span>Time</span><span>Entity</span><span>Link</span></div>
+        {% for incident in data.recent %}
+        <div class="r">
+          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l8 4.5v9L10 19l-8-4.5v-9z" fill="{% if incident.severity == 'critical' %}#e8453c{% elif incident.severity == 'high' %}#ee7b45{% elif incident.severity == 'medium' %}#fbc72e{% else %}#4cd0f0{% endif %}"/></svg>
+          <span title="{{ incident.title }}">{{ incident.title|truncate(22, True, '&hellip;') }}<i class="ii">i</i></span>
+          <span>{{ incident.created_at[5:10] }}<br>{{ incident.created_at[11:16] }}</span>
+          <span class="mono">{{ incident.entity|truncate(10, True, '&hellip;') }}</span>
+          <a href="/incident/{{ incident.id }}">See detection</a>
+        </div>
+        {% else %}
+        <div class="empty-mini">No detections yet. Run the pipeline from the command bar.</div>
+        {% endfor %}
+        <div class="sc"><i style="height: {{ [100, data.counts.alerts * 8]|min }}%"></i></div>
+      </div>
+    </section>
+
+    <section class="c">
+      <h3>Detection sources &middot; Events</h3>
+      <a class="x" href="/trace" title="Open agent trace"><i></i></a>
+      <div class="ch">
+        <svg viewBox="0 0 {{ data.sources.width }} {{ data.sources.height }}" role="img" aria-label="Events by telemetry source">
+          {% for line in data.sources.grid %}
+          <path d="M{{ data.sources.left }} {{ line.y }}H{{ data.sources.width - 6 }}" stroke="#3a3a3d" stroke-width=".6"/>
+          <text x="{{ data.sources.left - 5 }}" y="{{ line.y + 2.2 }}" text-anchor="end" font-size="6.5" fill="#bbb">{{ line.value }}</text>
+          {% endfor %}
+          {% for label in data.sources.xlabels %}
+          <text x="{{ label.x }}" y="{{ data.sources.height - 4 }}" text-anchor="middle" font-size="6" fill="#bbb">{{ label.label }}</text>
+          {% endfor %}
+          {% for series in data.sources.series %}
+          <polyline fill="none" stroke="{{ series.color }}" stroke-width="1.3" points="{{ series.points }}"/>
+          {% endfor %}
+        </svg>
+      </div>
+      <div class="lg">
+        {% for series in data.sources.series %}
+        <span><b style="background:{{ series.color }}"></b>{{ series.label }}</span>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="c">
+      <h3>ATT&amp;CK tactics &middot; Incidents</h3>
+      <a class="x" href="/incidents" title="Open incident queue"><i></i></a>
+      {% if data.tactic_chart.bars %}
+      <div class="ch">
+        <svg viewBox="0 0 {{ data.tactic_chart.width }} {{ data.tactic_chart.height }}" role="img" aria-label="ATT&amp;CK tactics by incident severity">
+          {% for line in data.tactic_chart.grid %}
+          <path d="M{{ data.tactic_chart.left }} {{ line.y }}H{{ data.tactic_chart.width - 6 }}" stroke="#3a3a3d" stroke-width=".6"/>
+          <text x="{{ data.tactic_chart.left - 5 }}" y="{{ line.y + 2.2 }}" text-anchor="end" font-size="6.5" fill="#bbb">{{ line.value }}</text>
+          {% endfor %}
+          {% for bar in data.tactic_chart.bars %}
+          {% for segment in bar.segments %}
+          <rect x="{{ bar.x }}" y="{{ segment.y }}" width="{{ bar.width }}" height="{{ segment.height }}" fill="{{ segment.color }}"/>
+          {% endfor %}
+          {% endfor %}
+          {% for label in data.tactic_chart.xlabels %}
+          <text transform="translate({{ label.x }} {{ label.y }}) rotate(-45)" text-anchor="end" font-size="6.5" fill="#bbb">{{ label.label|truncate(16, True, '&hellip;') }}</text>
+          {% endfor %}
+        </svg>
+      </div>
+      {% else %}
+      <div class="empty-mini tall">No ATT&amp;CK tactics mapped yet.</div>
+      {% endif %}
+      <div class="lg">
+        <span><b style="background:#e8453c"></b>Critical</span>
+        <span><b style="background:#ee7b45"></b>High</span>
+        <span><b style="background:#fbc72e"></b>Medium</span>
+        <span><b style="background:#8fe6a0"></b>Low</span>
+      </div>
+    </section>
+
+    <section class="c">
+      <h3>Detections by severity</h3>
+      <a class="x" href="/incidents" title="Open incident queue"><i></i></a>
+      <div class="ch">
+        <svg viewBox="0 0 {{ data.severity_donut.size }} {{ data.severity_donut.size }}" style="max-height:{{ data.severity_donut.size }}px" role="img" aria-label="Incidents by severity">
+          <g transform="rotate(-90 90 90)" fill="none" stroke-width="{{ data.severity_donut.stroke }}">
+            {% for segment in data.severity_donut.segments %}{% if segment.value %}
+            <circle cx="90" cy="90" r="{{ data.severity_donut.radius }}" stroke="{{ segment.color }}" stroke-dasharray="{{ segment.dash }} {{ segment.gap }}" stroke-dashoffset="{{ segment.offset }}"/>
+            {% endif %}{% endfor %}
+          </g>
+          <text x="90" y="{{ 90 + data.severity_donut.font_size / 3 }}" text-anchor="middle" fill="#ddd" font-weight="300" font-size="{{ data.severity_donut.font_size }}">{{ data.severity_donut.center }}</text>
+        </svg>
+      </div>
+      <div class="lg">
+        {% for item in data.severity_mix %}
+        <span><b style="background:{{ item.color }}"></b>{{ item.label }} {{ item.value }}</span>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="c">
+      <h3>Alerts by rule</h3>
+      <a class="x" href="/trace" title="Open agent trace"><i></i></a>
+      {% if data.rule_chart.bars %}
+      <div class="ch">
+        <svg viewBox="0 0 {{ data.rule_chart.width }} {{ data.rule_chart.height }}" role="img" aria-label="Alerts by detection rule and severity">
+          {% for line in data.rule_chart.grid %}
+          <path d="M{{ data.rule_chart.left }} {{ line.y }}H{{ data.rule_chart.width - 6 }}" stroke="#3a3a3d" stroke-width=".6"/>
+          <text x="{{ data.rule_chart.left - 5 }}" y="{{ line.y + 2.2 }}" text-anchor="end" font-size="6.5" fill="#bbb">{{ line.value }}</text>
+          {% endfor %}
+          {% for bar in data.rule_chart.bars %}
+          {% for segment in bar.segments %}
+          <rect x="{{ bar.x }}" y="{{ segment.y }}" width="{{ bar.width }}" height="{{ segment.height }}" fill="{{ segment.color }}"/>
+          {% endfor %}
+          {% endfor %}
+          {% for label in data.rule_chart.xlabels %}
+          <text x="{{ label.x }}" y="{{ label.y }}" text-anchor="middle" font-size="6.5" fill="#bbb">{{ label.label }}</text>
+          {% endfor %}
+        </svg>
+      </div>
+      {% else %}
+      <div class="empty-mini tall">No alerts have fired yet.</div>
+      {% endif %}
+      <div class="lg">
+        <span><b style="background:#e8453c"></b>Critical</span>
+        <span><b style="background:#ee7b45"></b>High</span>
+        <span><b style="background:#fbc72e"></b>Medium</span>
+        <span><b style="background:#8fe6a0"></b>Low</span>
+      </div>
+    </section>
+
+    <section class="c">
+      <h3>Device risk &middot; Fleet</h3>
+      <a class="x" href="/devices" title="Open device inventory"><i></i></a>
+      <div class="ch">
+        <svg viewBox="0 0 {{ data.risk_donut.size }} {{ data.risk_donut.size }}" style="max-height:{{ data.risk_donut.size }}px" role="img" aria-label="Devices by risk band">
+          <g transform="rotate(-90 90 90)" fill="none" stroke-width="{{ data.risk_donut.stroke }}">
+            {% for segment in data.risk_donut.segments %}{% if segment.value %}
+            <circle cx="90" cy="90" r="{{ data.risk_donut.radius }}" stroke="{{ segment.color }}" stroke-dasharray="{{ segment.dash }} {{ segment.gap }}" stroke-dashoffset="{{ segment.offset }}"/>
+            {% endif %}{% endfor %}
+          </g>
+          <text x="90" y="{{ 90 + data.risk_donut.font_size / 3 }}" text-anchor="middle" fill="#ddd" font-weight="300" font-size="{{ data.risk_donut.font_size }}">{{ data.risk_donut.center }}</text>
+        </svg>
+      </div>
+      <div class="lg">
+        {% for item in data.risk_mix %}
+        <span><b style="background:{{ item.color }}"></b>{{ item.label }} {{ item.value }}</span>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="c">
+      <h3>Detections by name</h3>
+      <a class="x" href="/incidents" title="Open incident queue"><i></i></a>
+      <div class="nl">
+        {% for item in data.top_detections %}
+        <div><span>{{ item.title }}</span><span>{{ item.count }}</span></div>
+        {% else %}
+        <div><span class="muted">No detections recorded</span><span>0</span></div>
+        {% endfor %}
+        <div class="sc"><i style="height: {{ [100, data.alert_total * 12]|min }}%"></i></div>
+      </div>
+      <div class="to"><span>Total</span><span>{{ data.alert_total }}</span></div>
+    </section>
+  </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-const btn = document.getElementById('run');
-btn?.addEventListener('click', async () => {
-  btn.disabled = true;
-  const box = document.getElementById('status');
-  box.classList.remove('hidden');
-  const backend = document.getElementById('backend').value;
-  box.textContent = `Running detection and triage${backend ? ' on ' + backend : ''}…`;
-  try {
-    const qs = backend ? `?backend=${encodeURIComponent(backend)}` : '';
-    const res = await fetch('/api/run' + qs, { method: 'POST' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || res.status);
-    box.textContent = `Done: ${data.events} events, ${data.alerts} alerts, ${data.incidents.length} incidents via ${data.model}.`;
-    setTimeout(() => location.reload(), 800);
-  } catch (err) {
-    box.textContent = 'Failed: ' + err;
-    btn.disabled = false;
-  }
-});
-
-const search = document.getElementById('q');
-const filters = document.getElementById('incident-filters');
-const cards = [...document.querySelectorAll('.icard')];
-const none = document.getElementById('no-matches');
-let severity = 'all';
-
-function applyFilter() {
-  const q = (search?.value || '').toLowerCase().trim();
-  let shown = 0;
-  cards.forEach(card => {
-    const okSev = severity === 'all' || card.dataset.severity === severity;
-    const okText = !q || card.dataset.text.toLowerCase().includes(q);
-    const show = okSev && okText;
-    card.style.display = show ? '' : 'none';
-    if (show) shown++;
-  });
-  none?.classList.toggle('hidden', shown > 0 || cards.length === 0);
-}
-
-search?.addEventListener('input', applyFilter);
-filters?.addEventListener('click', (e) => {
-  const chip = e.target.closest('.fchip');
-  if (!chip) return;
-  filters.querySelectorAll('.fchip').forEach(c => c.classList.remove('on'));
-  chip.classList.add('on');
-  severity = chip.dataset.sev;
-  applyFilter();
-});
-</script>
 {% endblock %}

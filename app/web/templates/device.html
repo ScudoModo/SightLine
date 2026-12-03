@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, sev, status, risk %}
+{% block title %}{{ device.hostname }}{% endblock %}
+{% block crumb %}Devices / {{ device.hostname }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="device-title">
+    <a class="back-link" href="/devices">{{ icon('arrow-right', 'flip') }} Device inventory</a>
+    <div class="device-title-row">
+      <span class="device-avatar lg kind-{{ device.kind }}">{{ device.initials }}</span>
+      <div>
+        <div class="incident-badges">{{ status(device.status) }}<span class="chip subtle">{{ device.kind }}</span>{% if device.remote %}<span class="chip subtle">{{ icon('wifi') }} remote</span>{% endif %}</div>
+        <h1>{{ device.hostname }}</h1>
+        <p class="page-sub mono">{{ device.mac }} · {{ device.ip or 'no IP' }} · {{ device.os }}</p>
+      </div>
+    </div>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-ghost" type="button" data-device-edit='{{ device|tojson }}'>{{ icon('edit') }} Edit</button>
+    <button class="btn {{ 'btn-ghost' if device.status == 'isolated' else 'btn-danger' }}" type="button" data-isolate="{{ device.id }}" data-isolated="{{ 'true' if device.status == 'isolated' else 'false' }}">
+      {{ icon('shield') }} {{ 'Release host' if device.status == 'isolated' else 'Isolate host' }}
+    </button>
+    <button class="icon-btn danger" type="button" data-device-delete="{{ device.id }}" data-device-name="{{ device.hostname }}" title="Remove device">{{ icon('trash') }}</button>
+  </div>
+</div>
+
+<div class="meta-grid">
+  <div class="meta-card"><span>Risk score</span><b>{{ device.risk }}<small>/100</small></b><div class="risk risk-{{ 'critical' if device.risk >= 80 else 'high' if device.risk >= 60 else 'medium' if device.risk >= 35 else 'low' }}"><div class="risk-track"><span style="width: {{ device.risk }}%"></span></div></div></div>
+  <div class="meta-card"><span>Routing zone</span><b>{{ device.route.zone }}</b><small>VLAN {{ device.route.vlan }} · {{ device.route.subnet }}</small></div>
+  <div class="meta-card"><span>Vendor</span><b class="small-value">{{ device.vendor }}</b><small>OUI lookup · offline table</small></div>
+  <div class="meta-card"><span>Agent</span><b>v{{ device.agent }}</b><small>Last seen {{ device.last_seen|ago }}</small></div>
+</div>
+
+<div class="grid-12">
+  <section class="panel span-4">
+    <div class="panel-head"><div><h2>Identity &amp; routing</h2><span class="panel-sub">Derived from the MAC profile</span></div></div>
+    <div class="kv">
+      <div><span>MAC address</span><b class="mono">{{ device.mac }}</b></div>
+      <div><span>IP address</span><b class="mono">{{ device.ip or '—' }}</b></div>
+      <div><span>Device ID</span><b class="mono">{{ device.id }}</b></div>
+      <div><span>Type</span><b>{{ device.kind|title }}</b></div>
+      <div><span>Connectivity</span><b>{{ device.connectivity }}</b></div>
+      <div><span>Zone</span><b>{{ device.route.zone }}</b></div>
+      <div><span>VLAN / subnet</span><b>{{ device.route.vlan }} · <span class="mono">{{ device.route.subnet }}</span></b></div>
+      <div><span>Owner</span><b>{{ device.owner or 'unassigned' }}</b></div>
+      <div><span>Enrolled</span><b>{{ device.created_at|shortdt }}</b></div>
+    </div>
+    {% if device.tags %}<div class="chips tag-row">{% for tag in device.tags %}<span class="chip subtle">#{{ tag }}</span>{% endfor %}</div>{% endif %}
+    {% if device.notes %}<div class="notice"><b>Notes.</b> {{ device.notes }}</div>{% endif %}
+  </section>
+
+  <section class="panel span-8">
+    <div class="panel-head"><div><h2>Linked incidents</h2><span class="panel-sub">{{ incidents|length }} case(s) on this device</span></div><a class="link-sm" href="/incidents?q={{ device.hostname|urlencode }}">Filter queue {{ icon('arrow-right') }}</a></div>
+    {% if incidents %}
+    <div class="table-wrap">
+      <table class="table linked-table">
+        <thead><tr><th>Severity</th><th>Incident</th><th>Status</th><th>Detected</th><th></th></tr></thead>
+        <tbody>
+        {% for incident in incidents %}
+        <tr>
+          <td>{{ sev(incident.severity) }}</td>
+          <td><a class="cell-title" href="/incident/{{ incident.id }}">{{ incident.title }}</a><span class="cell-sub mono">{{ incident.id }}</span></td>
+          <td>{{ status(incident.status) }}</td>
+          <td class="muted">{{ incident.created_at|ago }}</td>
+          <td><a class="row-arrow" href="/incident/{{ incident.id }}">{{ icon('arrow-right') }}</a></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty small"><div class="empty-icon">{{ icon('shield-check') }}</div><h3>No incidents linked</h3><p>This device has no correlated cases in the current workspace.</p></div>
+    {% endif %}
+  </section>
+
+  <section class="panel span-12">
+    <div class="panel-head"><div><h2>Recent telemetry</h2><span class="panel-sub">Events matching hostname, IP or MAC</span></div><span class="panel-sub">{{ events|length }} event(s)</span></div>
+    {% if events %}
+    <div class="table-wrap">
+      <table class="table telemetry-table">
+        <thead><tr><th>Time</th><th>Source</th><th>Kind</th><th>User</th><th>Process</th><th>Source IP</th><th>Destination</th><th>Path / command</th></tr></thead>
+        <tbody>
+        {% for event in events %}
+        <tr>
+          <td class="mono nowrap">{{ event.ts[11:19] }}</td>
+          <td><span class="chip subtle">{{ event.source }}</span></td>
+          <td>{{ event.kind }}</td>
+          <td>{{ event.user or '—' }}</td>
+          <td class="mono">{{ event.process or '—' }}</td>
+          <td class="mono">{{ event.src_ip or '—' }}</td>
+          <td class="mono">{{ event.dst_ip or '—' }}{% if event.dst_port %}:{{ event.dst_port }}{% endif %}</td>
+          <td class="mono truncate" title="{{ event.cmdline or event.path or '' }}">{{ event.cmdline or event.path or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty small"><h3>No telemetry yet</h3><p>Load the demo fixture and run detection to populate events.</p></div>
+    {% endif %}
+  </section>
+</div>
+
+<template id="device-form">
+  <form class="stack" data-device-form data-device-id="{{ device.id }}">
+    <div class="form-grid">
+      <label class="field"><span>Hostname</span><input name="hostname" required maxlength="120" value="{{ device.hostname }}"></label>
+      <label class="field"><span>MAC address</span><input name="mac" required class="mono" value="{{ device.mac }}"></label>
+      <label class="field"><span>IP address</span><input name="ip" class="mono" value="{{ device.ip }}"></label>
+      <label class="field"><span>Operating system</span><input name="os" value="{{ device.os }}"></label>
+      <label class="field"><span>Device type</span><select name="kind">{% for value in ['workstation','server','network','cloud','mobile'] %}<option value="{{ value }}" {{ 'selected' if device.kind == value }}>{{ value|title }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Connectivity</span><select name="connectivity">{% for value in ['on-prem','remote','vpn','cloud'] %}<option value="{{ value }}" {{ 'selected' if device.connectivity == value }}>{{ value }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Status</span><select name="status">{% for value in ['online','offline','isolated','quarantined'] %}<option value="{{ value }}" {{ 'selected' if device.status == value }}>{{ value|title }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Owner / team</span><input name="owner" value="{{ device.owner }}"></label>
+      <label class="field span-2"><span>Tags</span><input name="tags" value="{{ device.tags|join(', ') }}"></label>
+      <label class="field span-2"><span>Notes</span><textarea name="notes" rows="3">{{ device.notes }}</textarea></label>
+    </div>
+    <div class="form-foot"><span class="muted small">Updates are recorded in the agent trace.</span><button class="btn btn-primary" type="submit">{{ icon('check') }} Save changes</button></div>
+  </form>
+</template>
+{% endblock %}

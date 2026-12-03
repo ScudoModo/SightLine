@@ -51,7 +51,7 @@ def test_exports():
     csv_res = client.get("/api/export/incidents.csv")
     assert csv_res.status_code == 200
     assert csv_res.headers["content-type"].startswith("text/csv")
-    assert csv_res.text.splitlines()[0].startswith("id,severity,entity")
+    assert csv_res.text.splitlines()[0].startswith("id,severity,status,entity")
     assert len(csv_res.text.splitlines()) == 4
 
     assert client.get("/api/incidents?severity=bogus").status_code == 422

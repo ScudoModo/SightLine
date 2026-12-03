@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from ..models import Event
+from ..macaddr import normalize as normalize_mac
 
 REQUIRED = ("ts", "host", "source", "kind")
 
@@ -40,6 +41,7 @@ def normalize(record: dict[str, Any]) -> Event:
         dst_port=record.get("dst_port"),
         path=record.get("path"),
         cmdline=cmdline,
+        mac=normalize_mac(record.get("mac")) or None,
         raw=record.get("raw") or {},
     )
 

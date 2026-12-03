@@ -1,0 +1,12 @@
+{% extends "auth_base.html" %}
+{% block title %}{{ code }} · Not found{% endblock %}
+{% block content %}
+<div class="error-code">{{ code }}</div>
+<div class="auth-head">
+  <span class="eyebrow"><i></i> Off the map</span>
+  <h2>That page isn’t in the workspace.</h2>
+  <p>{{ message }}</p>
+</div>
+<a class="btn btn-primary btn-block" href="/">Return to overview</a>
+<a class="btn btn-ghost btn-block" href="/help">Search the help centre</a>
+{% endblock %}

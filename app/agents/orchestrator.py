@@ -13,6 +13,7 @@ from typing import Any
 
 from ..config import ANSWER_KEY_PATH, RULES_PATH
 from ..db import connect, init_db
+from ..devices import link_incidents, refresh_risk
 from ..models import Incident, TimelineEntry
 from ..trace import log as trace_log
 from ..ingest import loader
@@ -89,6 +90,13 @@ def run_pipeline(*, llm: LLM | None = None) -> dict[str, Any]:
         path = reporter.write_report(incident, backend=model_label, injection_hits=injection_hits)
         trace_log("reporter", "runtime", group["id"], "write incident report", "file", str(path),
                   payload=incident.model_dump_json())
+        try:
+            from .. import reporting
+
+            reporting.write_bundle(incident.id)
+        except Exception:  # a report must never break detection
+            trace_log("reporter", "runtime", group["id"], "HTML bundle deferred", "file", "reports/",
+                      result="skip")
 
         summary["incidents"].append(
             {
@@ -103,6 +111,8 @@ def run_pipeline(*, llm: LLM | None = None) -> dict[str, Any]:
             }
         )
 
+    link_incidents()
+    refresh_risk()
     return summary
 
 
@@ -178,8 +188,9 @@ def _persist(incident: Incident) -> None:
         conn.execute(
             """INSERT OR REPLACE INTO incidents
                (id, title, severity, entity, alerts, timeline, mitre, narrative,
-                recommendations, confidence, model, created_at, injection_hits, duration_ms)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                recommendations, confidence, model, created_at, injection_hits, duration_ms,
+                status, assignee, device_id, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 incident.id,
                 incident.title,
@@ -195,6 +206,10 @@ def _persist(incident: Incident) -> None:
                 incident.created_at.isoformat(),
                 json.dumps(incident.injection_hits),
                 incident.duration_ms,
+                incident.status,
+                incident.assignee,
+                incident.device_id,
+                datetime.now(timezone.utc).isoformat(),
             ),
         )
 

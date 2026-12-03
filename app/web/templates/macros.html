@@ -1,0 +1,43 @@
+{% macro icon(name, cls='') -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro sev(level) -%}
+<span class="sev sev-{{ level }}"><i></i>{{ level }}</span>
+{%- endmacro %}
+
+{% macro status(value) -%}
+{% set label = (value or 'new')|replace('_', ' ') %}
+<span class="status status-{{ value or 'new' }}"><i></i>{{ label }}</span>
+{%- endmacro %}
+
+{% macro risk(value) -%}
+{% set tone = 'critical' if value >= 80 else 'high' if value >= 60 else 'medium' if value >= 35 else 'low' %}
+<div class="risk risk-{{ tone }}">
+  <div class="risk-track"><span style="width: {{ value }}%"></span></div>
+  <b>{{ value }}</b>
+</div>
+{%- endmacro %}
+
+{% macro empty(title, text, href='', label='') -%}
+<div class="empty">
+  <div class="empty-icon">{{ icon('radar') }}</div>
+  <h3>{{ title }}</h3>
+  <p>{{ text }}</p>
+  {% if href %}<a class="btn btn-primary" href="{{ href }}">{{ label or 'Continue' }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro kpi(label, value, foot, tone='', icon_name='activity', trend='') -%}
+<div class="kpi {{ tone }}">
+  <div class="kpi-top">
+    <span class="kpi-label">{{ label }}</span>
+    <span class="kpi-icon">{{ icon(icon_name) }}</span>
+  </div>
+  <div class="kpi-value">{{ value }}</div>
+  <div class="kpi-foot">
+    {% if trend %}<span class="trend {{ trend }}">{{ icon('arrow-up') if trend == 'up' else icon('arrow-down') }}</span>{% endif %}
+    {{ foot }}
+  </div>
+</div>
+{%- endmacro %}
